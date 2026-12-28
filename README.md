@@ -42,6 +42,24 @@ exports of two files are the same binding. TypeScript loads when core opens it, 
 imports resolve through no `paths` or `baseUrl`, and none are added for JSX or helpers. The analyzer
 never looks for one itself: it could find a file your build does not compile with.
 
+A plain JavaScript project needs no tsconfig: call `typescriptAnalyzer()` without options. If it has
+aliases, pass the file that holds them, such as `jsconfig.json`.
+
+## Limits
+
+A package that is imported only where the analyzer does not look is bundled into its importer, and
+core gives no message. It does not see:
+
+- The aliases of a tsconfig that only has `references`. Pass the one that holds the `paths`.
+- A JSX runtime that is set only in the bundler. Set `jsx` in the tsconfig you pass.
+- The imports of a file that is not JavaScript or TypeScript, such as `.vue`. An adapter for those
+  wraps the analyzer.
+- The file of a `new Worker(new URL('./worker.js', import.meta.url))`.
+- The `browser` field of a package.json, or the `browser` condition of a `#name` import.
+- The target of a `#name` import inside an installed package.
+
+If an installed package has both `x.ts` and `x.js`, it reads `x.ts`.
+
 ## Versions
 
 - **Core:** this package follows core's minor. Use 5.1.x with core 5.1.x.
