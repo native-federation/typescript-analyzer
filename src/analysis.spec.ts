@@ -240,6 +240,55 @@ describe('a partial surface: the names a file exports', () => {
     expect(exportNames(io, f('index.ts'))).toEqual(['OnlyA', 'OnlyB']);
   });
 
+  // The compiled file has no type, so it does export the value, while TypeScript says it does not.
+  it.each([
+    ['its own type', `export * from './vals'; export type K = 1;`],
+    [
+      'a type it imports',
+      `import type { K } from './types'; export type { K }; export * from './vals';`,
+    ],
+    ['the type of another star', `export * from './types'; export * from './vals';`],
+    ['the type of a later star', `export * from './vals'; export * from './types';`],
+    ['a type in a file it stars', `export * from './nested';`],
+  ])('cannot list every export where %s hides the value of a star', (_, text) => {
+    const io = createMemoryReader()
+      .setFile(f('index.ts'), text)
+      .setFile(f('nested.ts'), `export * from './vals'; export type K = 1;`)
+      .setFile(f('types.ts'), `export type K = 1;`)
+      .setFile(f('vals.ts'), `export const K = 'k'; export const v = 1;`);
+    const session = sessionOf(io, ['index.ts']);
+    expect(session.exports(f('index.ts'), { complete: true })).toBeNull();
+    expect(names(session.exports(f('index.ts'), { complete: false }))).toEqual(['v']);
+  });
+
+  it.each([
+    [
+      'a value hides the value of a star, or a type hides a type',
+      `export * from './a'; export const K = 1; export type T = 1;`,
+      ['K', 'a'],
+    ],
+    [
+      'only the defaults of two stars differ',
+      `export * from './a'; export * from './b';`,
+      ['K', 'a', 'b'],
+    ],
+    [
+      'its default is a type, and that of a star a value',
+      `export * from './a'; export default interface D {}`,
+      ['K', 'a'],
+    ],
+  ])('lists every export where %s', (_, text, expected) => {
+    const io = createMemoryReader()
+      .setFile(f('index.ts'), text)
+      .setFile(
+        f('a.ts'),
+        `export const K = 2; export type T = 2; export const a = 1; export default class {}`
+      )
+      .setFile(f('b.ts'), `export const b = 1; export default interface D {}`);
+    const surface = sessionOf(io, ['index.ts']).exports(f('index.ts'), { complete: true });
+    expect(names(surface)?.sort()).toEqual(expected);
+  });
+
   // The same file arriving through two branches is not a disagreement.
   it('keeps a name two star re-exports agree on', () => {
     const io = createMemoryReader()

@@ -65,11 +65,15 @@ function auditStarExports(
     }
 
     for (const exported of checker.getExportsOfModule(module)) {
+      // No star carries a default.
+      if (exported.name === ts.InternalSymbolName.Default) continue;
       const earlier = fromStars.get(exported.name);
       if (earlier) {
         const [before, now] = [bindingOf(checker, earlier), bindingOf(checker, exported)];
         if (before !== now) {
           clash(exported.name, earlier, exported);
+          // The compiled file has no type, so the value is not ambiguous there.
+          if (isValue(checker, before) !== isValue(checker, now)) audit.complete = false;
           // Two unresolved imports may be one binding, which ES does export.
           if (isUnresolved(before) || isUnresolved(now)) audit.complete = false;
         }
@@ -81,6 +85,14 @@ function auditStarExports(
     const nested = auditStarExports(program, checker, target.fileName, seen);
     audit.complete &&= nested.complete;
     for (const [name, clashing] of nested.ambiguous) clash(name, ...clashing);
+  }
+
+  // A type of the file itself hides the value of a star in TypeScript, not in the compiled file.
+  const own = checker.getSymbolAtLocation(source)?.exports;
+  for (const [name, exported] of fromStars) {
+    const hiding = own?.get(ts.escapeLeadingUnderscores(name));
+    if (!hiding || isValue(checker, bindingOf(checker, hiding))) continue;
+    if (isValue(checker, bindingOf(checker, exported))) audit.complete = false;
   }
 
   return audit;
@@ -117,6 +129,12 @@ function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   }
   return current;
 }
+
+// An unresolved import cannot tell a type from a value, so it counts as a value.
+const isValue = (checker: ts.TypeChecker, binding: ts.Symbol | null): binding is ts.Symbol =>
+  !!binding &&
+  ((binding.flags & ts.SymbolFlags.Value) !== 0 ||
+    (isUnresolved(binding) && resolvesNowhere(checker, binding)));
 
 // Readable, not unique: a class static and a top-level binding can share a file and name.
 function readableId(binding: ts.Symbol): string {
@@ -168,12 +186,7 @@ function surfaceOf(
     // Only where the clash actually won: an explicit export of the same name shadows it.
     if (audit.ambiguous.get(exported.name)?.has(exported)) continue;
     const binding = bindingOf(checker, exported);
-    // An unresolved import cannot tell a type from a value, so it counts as a value.
-    const isValue =
-      binding &&
-      (binding.flags & ts.SymbolFlags.Value ||
-        (binding.flags & ts.SymbolFlags.Alias && resolvesNowhere(checker, binding)));
-    if (isValue) surface.set(exported.name, idOf(binding));
+    if (isValue(checker, binding)) surface.set(exported.name, idOf(binding));
   }
   return surface;
 }
