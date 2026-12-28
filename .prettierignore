@@ -1,0 +1,4 @@
+/dist
+pnpm-lock.yaml
+# Read by the specs as written
+/src/__test-helpers__/goldens
