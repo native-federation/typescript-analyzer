@@ -2,7 +2,7 @@ import * as path from 'path';
 import ts from 'typescript';
 import type { AliasMap } from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
-import { readOrUndefined } from './host.js';
+import { inDiskCase, readOrUndefined } from './host.js';
 
 // 1xxx is a syntax error, 5012 and 5083 "Cannot read file" (relative `extends`), 6053 "File not found"
 // (package `extends`). The file itself is parsed before, so each is about one it extends.
@@ -18,9 +18,8 @@ export function resolveTsConfig(io: FileReader, workspaceRoot: string, tsConfig:
       `The tsconfig '${tsConfig}' resolves to ${file}, which does not exist.${relative}`
     );
   }
-  // Every alias descends from this path, and core compares paths by case. A link keeps its name.
-  const onDisk = io.realpathNative(file);
-  return onDisk.toLowerCase() === file.toLowerCase() ? onDisk : file;
+  // Every alias descends from this path, and core compares paths by case.
+  return inDiskCase(io, file);
 }
 
 export function readCompilerOptions(io: FileReader, tsConfigPath: string): ts.CompilerOptions {

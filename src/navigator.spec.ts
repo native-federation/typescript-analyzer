@@ -517,6 +517,17 @@ describe('createTypescriptNavigator: resolve', () => {
     );
   });
 
+  it.each([
+    ['./libs/value', {}],
+    ['@org/value', { '@org/value': [f('libs/value.ts')] }],
+  ])('spells the file of %s as on disk', (specifier, aliases) => {
+    const io = createMemoryReader()
+      .setFile(f('libs/value.ts'), '')
+      .setDiskCase(f('libs/value.ts'), f('Libs/Value.ts'));
+    const navigator = createTypescriptNavigator(io, context());
+    expect(navigator.resolve(specifier, f('a.ts'), { aliases })).toBe(f('Libs/Value.ts'));
+  });
+
   it('resolves from a file that does not exist', () => {
     const io = createMemoryReader().setFile(f('lib/index.ts'), '');
     expect(createTypescriptNavigator(io, context()).resolve('./lib', f('__none__.ts'), NONE)).toBe(

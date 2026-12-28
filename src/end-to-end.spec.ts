@@ -245,6 +245,32 @@ it('reads through no alias without a tsConfig, and fails on one that does not ex
   expect(await sharedWith('without', typescriptAnalyzer())).toEqual(['ui']);
 });
 
+// Core compares these paths with those of the mappings by case. This asks the analyzer itself, since
+// a bundler may treat the case of an import in its own way.
+it('spells a file imported in another case as on disk', async ({ skip }) => {
+  const { root: created } = createWorkspace(FILES);
+  skip(!fs.existsSync(path.join(created, 'LIBS')), 'the disk tells cases apart');
+  // The temporary folder of Windows may have a short name (`RUNNER~1`), which is no case difference.
+  const root = fs.realpathSync.native(created);
+  const analyzer = await typescriptAnalyzer()({ workspaceRoot: root });
+  const app = path.join(root, 'src/app.tsx');
+  const value = path.join(root, 'libs/a/value.ts');
+  const scope = { aliases: { '@org/*': [path.join(root, 'LIBS/*')] } };
+  expect(analyzer.resolve('../Libs/A/Value', app, scope)).toBe(value);
+  expect(analyzer.resolve('@org/A/value', app, scope)).toBe(value);
+});
+
+it("keeps a link's name in the path of a file behind it", async () => {
+  const { root } = createWorkspace(FILES);
+  fs.symlinkSync(path.join(root, 'libs'), path.join(root, 'linked'), 'junction');
+  const analyzer = await typescriptAnalyzer()({ workspaceRoot: root });
+  const app = path.join(root, 'src/app.tsx');
+  const scope = { aliases: { '@org/*': [path.join(root, 'linked/*')] } };
+  const value = path.join(root, 'linked/a/value.ts');
+  expect(analyzer.resolve('../linked/a/value', app, scope)).toBe(value);
+  expect(analyzer.resolve('@org/a/value', app, scope)).toBe(value);
+});
+
 it('fails a build that passes the analyzer uncalled', async () => {
   const { build } = createWorkspace(FILES);
   // @ts-expect-error it takes the options, and returns what core calls
