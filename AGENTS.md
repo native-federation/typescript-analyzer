@@ -28,7 +28,8 @@ its own copy of this code (`src/lib/typescript` there), a fix goes in both.
 ## Versions
 
 The minor follows core's: 5.1.x goes with core 5.1.x. A new core minor changes the peer range
-(`~5.1.0`) and the core dev dependency in one PR. Renovate leaves core alone for that reason.
+(`~5.1.0`) and the core dev dependency in one PR. Renovate leaves core alone for that reason. A
+release fails when its tag or the installed core is outside the peer range.
 
 A release is a pushed tag: `release.yml` takes the version from it (a prerelease goes to the `next`
 dist-tag) and stages the package on npm. The version in `package.json` is not kept up to date.
@@ -37,6 +38,7 @@ dist-tag) and stages the package on npm. The version in `package.json` is not ke
 
 - `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format` and `pnpm test` pass before
   a change is ready. Specs sit beside the code they cover.
+- `node scripts/check-build.mjs` opens the built package and calls it, which no spec does.
 - The goldens in `src/__test-helpers__/goldens` are input, not snapshots: edit them by hand.
 - CI repeats the typecheck and the suite on the lowest TypeScript of the range. To do so locally, run
   the commands of that step in `verify.yml`, then

@@ -43,11 +43,28 @@ jobs:
       - name: Dependencies OK
         run: pnpm install --frozen-lockfile
 
+      # With npm's own semver, by the rule npm installs with.
+      - name: Tag and installed core match the peer range
+        run: |
+          SEMVER="$(npm root -g)/npm/node_modules/semver" node -e "
+            const { satisfies } = require(process.env.SEMVER);
+            const { version: tag, peerDependencies } = require('./package.json');
+            const range = peerDependencies['@softarc/native-federation'];
+            const core = require('./node_modules/@softarc/native-federation/package.json').version;
+            for (const [name, version] of Object.entries({ tag, core })) {
+              if (!satisfies(version, range)) {
+                throw new Error(name + ' ' + version + ' is outside the peer range ' + range);
+              }
+            }"
+
       - name: Typecheck OK
         run: pnpm typecheck
 
       - name: Build OK
         run: pnpm build
+
+      - name: Built package OK
+        run: node scripts/check-build.mjs
 
       - name: Lint OK
         run: pnpm lint
