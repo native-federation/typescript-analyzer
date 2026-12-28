@@ -269,6 +269,23 @@ it('bundles a file the barrel only reaches through `export type *`', async () =>
   expect(b).not.toContain('@org/a');
 });
 
+// A bundler lists no names for such a star, so a's built barrel has no `x`.
+it('bundles a file whose names reach the barrel only through `export *` of a CommonJS file', async () => {
+  const { build, published } = createWorkspace({
+    ...FILES,
+    'src/app.tsx': `import '@org/a';\nimport { b } from '@org/b';\nexport const App = b;`,
+    'libs/a/index.ts': `export * from './mid';`,
+    'libs/a/mid.ts': `export * from './legacy.cjs';`,
+    'libs/a/legacy.cjs': `exports.x = 'legacy';`,
+    'libs/b/index.ts': `import { x } from '../a/mid';\nexport const b = x;`,
+  });
+
+  const { files, entries } = published(await build('dist'), 'dist');
+  const b = files[entries['@org/b']!];
+  expect(b).toContain('legacy');
+  expect(b).not.toContain('@org/a');
+});
+
 // The edit adds `extra` to t.ts, which b imports by path and a's barrel does not have, so b has to
 // bundle that file, though none of b's own files changed.
 it.each([

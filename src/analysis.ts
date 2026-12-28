@@ -12,9 +12,17 @@ type Surface = Map<string, BindingId>;
 
 interface StarExportAudit {
   complete: boolean;
-  // Names two stars carry from different bindings, which ES exports as neither.
+  // Names the compiled file does not export: two stars carry them from different bindings, or a star
+  // has none to list.
   ambiguous: Map<string, Set<ts.Symbol>>;
 }
+
+// CommonJS, `export =` and JSON: TypeScript lists names for an `export *` of one, while the built
+// file has them only at run time, if at all.
+const listsNoNames = (file: ts.SourceFile, module: ts.Symbol): boolean =>
+  !ts.isExternalModule(file) ||
+  !!module.exports?.has(ts.InternalSymbolName.ExportEquals) ||
+  file.fileName.endsWith(ts.Extension.Dcts);
 
 function auditStarExports(
   program: ts.Program,
@@ -48,6 +56,14 @@ function auditStarExports(
       continue;
     }
 
+    const target = module.declarations?.find(ts.isSourceFile);
+    if (target && listsNoNames(target, module)) {
+      audit.complete = false;
+      for (const exported of module.exports?.values() ?? []) clash(exported.name, exported);
+      for (const exported of checker.getExportsOfModule(module)) clash(exported.name, exported);
+      continue;
+    }
+
     for (const exported of checker.getExportsOfModule(module)) {
       const earlier = fromStars.get(exported.name);
       if (earlier) {
@@ -61,7 +77,6 @@ function auditStarExports(
       fromStars.set(exported.name, exported);
     }
 
-    const target = module.declarations?.find(ts.isSourceFile);
     if (!target) continue;
     const nested = auditStarExports(program, checker, target.fileName, seen);
     audit.complete &&= nested.complete;

@@ -39,6 +39,32 @@ describe('createTypescriptAnalysis', () => {
     expect(names(session.exports(f('index.ts'), { complete: false }))).toEqual(['Own']);
   });
 
+  // The built file lists none of these names, or only with some bundlers.
+  it.each([
+    ['CommonJS', './legacy.cjs', { 'legacy.cjs': `exports.x = 'v';` }],
+    [
+      'CommonJS with types',
+      './legacy.cjs',
+      { 'legacy.cjs': `exports.x = 'v';`, 'legacy.d.cts': `export declare const x: string;` },
+    ],
+    [
+      '`export =`',
+      './eq',
+      { 'eq.ts': `const eq = { x: 'v' }; namespace eq { export const y = 1; } export = eq;` },
+    ],
+    ['JSON', './data.json', { 'data.json': `{ "x": "v" }` }],
+  ])('declines `export *` from %s, and leaves its names out', (_, specifier, files) => {
+    const io = createMemoryReader()
+      .setFile(f('index.ts'), `export * from './mid';`)
+      .setFile(f('mid.ts'), `export * from '${specifier}'; export class Own {}`);
+    for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
+    const session = sessionOf(io, ['index.ts']);
+    for (const file of ['index.ts', 'mid.ts']) {
+      expect(session.exports(f(file), { complete: true })).toBeNull();
+      expect(names(session.exports(f(file), { complete: false }))).toEqual(['Own']);
+    }
+  });
+
   it('declines a file it cannot parse, whose later exports are silently dropped', () => {
     const io = createMemoryReader().setFile(
       f('broken.ts'),
