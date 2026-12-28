@@ -248,16 +248,33 @@ it('reads through no alias without a tsConfig, and fails on one that does not ex
 // Core compares these paths with those of the mappings by case. This asks the analyzer itself, since
 // a bundler may treat the case of an import in its own way.
 it('spells a file imported in another case as on disk', async ({ skip }) => {
-  const { root: created } = createWorkspace(FILES);
-  skip(!fs.existsSync(path.join(created, 'LIBS')), 'the disk tells cases apart');
-  // The temporary folder of Windows may have a short name (`RUNNER~1`), which is no case difference.
-  const root = fs.realpathSync.native(created);
+  const { root } = createWorkspace(FILES);
+  skip(!fs.existsSync(path.join(root, 'LIBS')), 'the disk tells cases apart');
   const analyzer = await typescriptAnalyzer()({ workspaceRoot: root });
   const app = path.join(root, 'src/app.tsx');
   const value = path.join(root, 'libs/a/value.ts');
   const scope = { aliases: { '@org/*': [path.join(root, 'LIBS/*')] } };
   expect(analyzer.resolve('../Libs/A/Value', app, scope)).toBe(value);
   expect(analyzer.resolve('@org/A/value', app, scope)).toBe(value);
+});
+
+it('shares the mappings a tsconfig spells in another case than the disk', async ({ skip }) => {
+  const { root, build, published } = createWorkspace({
+    ...FILES,
+    'tsconfig.base.json': JSON.stringify({
+      compilerOptions: {
+        paths: { '@org/a': ['LIBS/A/Index.ts'], '@org/b': ['Libs/B/Index'], '@deep/*': ['LIBS/*'] },
+      },
+    }),
+    'src/app.tsx': `import { hidden } from '../libs/a';\nimport { b } from '@org/b';\nimport { c } from '@deep/c';\nexport const App = [hidden, b, c];`,
+    'libs/c/index.ts': `export const c = 'c';`,
+  });
+  skip(!fs.existsSync(path.join(root, 'LIBS')), 'the disk tells cases apart');
+
+  const { files, entries } = published(await build('dist'), 'dist');
+  expect(Object.keys(entries).sort()).toEqual(['@deep/c', '@org/a', '@org/b', 'from-hidden']);
+  // The app and b import a by path.
+  expect(files[entries['@org/b']!]).toContain('from "@org/a"');
 });
 
 it("keeps a link's name in the path of a file behind it", async () => {

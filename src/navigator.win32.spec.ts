@@ -56,6 +56,17 @@ describe('createTypescriptNavigator on Windows paths', () => {
     expect(navigator.resolve('@org/value', 'c:\\ws\\a.ts', scope)).toBe(disk);
   });
 
+  it('gives an alias target in the case of the disk', () => {
+    const tsConfig = 'C:\\ws\\tsconfig.json';
+    const paths = { '@org/*': ['LIBS/*'], '@root/*': ['c:\\*'] };
+    const io = createMemoryReader()
+      .setFile(tsConfig, JSON.stringify({ compilerOptions: { paths } }))
+      .setFile('C:\\ws\\LIBS\\a.ts', '')
+      .setDiskCase('C:\\ws\\LIBS\\a.ts', 'C:\\ws\\libs\\a.ts');
+    const navigator = createTypescriptNavigator(io, { workspaceRoot: 'C:\\ws', tsConfig });
+    expect(navigator.aliases()).toEqual({ '@org/*': ['C:\\ws\\libs\\*'], '@root/*': ['c:\\*'] });
+  });
+
   it('names a tsconfig that does not parse', () => {
     const tsConfig = 'C:\\ws\\tsconfig.json';
     const io = createMemoryReader().setFile(tsConfig, '{ "compilerOptions": ');

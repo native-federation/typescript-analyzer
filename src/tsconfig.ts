@@ -63,6 +63,21 @@ export function readCompilerOptions(io: FileReader, tsConfigPath: string): ts.Co
   return options;
 }
 
+// Core compares a target by case with the files `resolve` answers. What does not exist stays as it is.
+function targetOnDisk(io: FileReader, target: string): string {
+  const star = target.indexOf('*');
+  if (star >= 0) {
+    const folder = path.dirname(`${target.slice(0, star)}_`);
+    return path.join(inDiskCase(io, folder), target.slice(folder.length));
+  }
+  if (io.isFile(target)) return inDiskCase(io, target);
+  // A target may leave the extension out, and such a file wins from a folder of that name.
+  const extension = ['.ts', '.tsx', '.d.ts', '.js', '.jsx'].find(ext => io.isFile(target + ext));
+  return extension
+    ? inDiskCase(io, target + extension).slice(0, -extension.length)
+    : inDiskCase(io, target);
+}
+
 export function readAliases(io: FileReader, tsConfigPath: string): AliasMap {
   const options = readCompilerOptions(io, tsConfigPath);
   const aliases: Record<string, string[]> = {};
@@ -73,7 +88,7 @@ export function readAliases(io: FileReader, tsConfigPath: string): AliasMap {
     // An empty target would name the whole base folder; a non-string one the compile reports.
     aliases[key] = targets
       .filter((t: unknown) => typeof t === 'string' && t)
-      .map(t => path.resolve(base, t));
+      .map(t => targetOnDisk(io, path.resolve(base, t)));
   }
   return aliases;
 }

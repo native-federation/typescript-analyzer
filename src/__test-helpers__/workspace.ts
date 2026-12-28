@@ -17,8 +17,9 @@ export function writeWorkspace(files: Record<string, string>): {
   root: string;
   dispose(): void;
 } {
-  // Realpath'd: the analyzer reports real paths.
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nf-typescript-')));
+  // Realpath'd: the analyzer reports real paths. The native one also spells out a short name of
+  // Windows (`RUNNER~1`).
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'nf-typescript-')));
   for (const [file, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     fs.writeFileSync(path.join(root, file), content);
