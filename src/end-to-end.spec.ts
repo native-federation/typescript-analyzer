@@ -77,14 +77,33 @@ const FILES = {
   ...installed('unused', { 'index.js': '' }),
 };
 
+interface AdapterOptions {
+  /** Gets the first entry of every bundle built, relative to the root. */
+  built?: string[];
+  /** Reuses what a bundle read and resolved until `modifiedFiles` names the file. */
+  caches?: boolean;
+}
+
 // The smallest adapter core can build with.
-function createAdapter(root: string): NFBuildAdapter {
+function createAdapter(root: string, { built, caches }: AdapterOptions): NFBuildAdapter {
   const bundles = new Map<string, NFBundleOptions>();
+  const cache = new Map<string, unknown>();
+  const cached = async <T>(key: string[], read: () => T | Promise<T>): Promise<T> => {
+    const id = key.join('\0');
+    if (!caches || !cache.has(id)) cache.set(id, await read());
+    return cache.get(id) as T;
+  };
   return {
     sharedCacheKey: { adapter: 'end-to-end' },
     setup: async (name, options) => void bundles.set(name, options),
-    async build(name) {
+    async build(name, { modifiedFiles = [] } = {}) {
       const { entryPoints, bareImports, resolveMappingImport, ...options } = bundles.get(name)!;
+      built?.push(path.relative(root, entryPoints[0]!.fileName).split(path.sep).join('/'));
+      for (const file of modifiedFiles) {
+        for (const id of cache.keys()) {
+          if (`${id}\0`.startsWith(`${name}\0${file}\0`)) cache.delete(id);
+        }
+      }
       const imports: esbuild.Plugin = {
         name: 'imports',
         setup(build) {
@@ -96,9 +115,16 @@ function createAdapter(root: string): NFBuildAdapter {
             const { kind, importer, resolveDir } = from;
             const resolving = { kind, importer, resolveDir, pluginData: 'resolving' };
             const found = await build.resolve(specifier, resolving);
-            const mapped = found.path && resolveMappingImport?.(found.path, importer);
+            const mapped = await cached(
+              [name, importer, found.path],
+              () => found.path && resolveMappingImport?.(found.path, importer)
+            );
             return mapped ? { path: mapped, external: true } : undefined;
           });
+          build.onLoad({ filter: /.*/ }, async ({ path: file }) => ({
+            contents: await cached([name, file], () => fs.readFileSync(file, 'utf-8')),
+            loader: 'default',
+          }));
         },
       };
       const { metafile } = await esbuild.build({
@@ -132,7 +158,7 @@ function createAdapter(root: string): NFBuildAdapter {
   };
 }
 
-function createWorkspace(files: Record<string, string>) {
+function createWorkspace(files: Record<string, string>, adapterOptions: AdapterOptions = {}) {
   const { root, dispose } = writeWorkspace(files);
   onTestFinished(dispose);
 
@@ -147,7 +173,7 @@ function createWorkspace(files: Record<string, string>) {
         navigator: typescriptNavigator,
         analysis: typescriptAnalysis,
       },
-      adapter: createAdapter(root),
+      adapter: createAdapter(root, adapterOptions),
     });
     await fb.build();
     return fb;
@@ -195,6 +221,43 @@ it('publishes what the compiler reads, and rebuilds what a save changes', async 
   expect(b).toContain('value-one');
   expect(b).not.toContain('@org/a');
   expect(second).toEqual(published(await build('fresh'), 'fresh'));
+});
+
+// The edit adds `extra` to t.ts, which b imports by path and a's barrel does not have, so b has to
+// bundle that file, though none of b's own files changed.
+it.each([
+  ['', {}],
+  [', with a caching bundler', { caches: true }],
+])('rebuilds b when a save makes a reach a file that augments t.ts%s', async (_, options) => {
+  const built: string[] = [];
+  const { root, build, published } = createWorkspace(
+    {
+      ...FILES,
+      'src/app.tsx': `import { x } from '@org/a';\nimport { b } from '@org/b';\nexport const App = [x, b];`,
+      'libs/a/index.ts': `export { x } from './x';\nexport { z } from './z';`,
+      'libs/a/x.ts': `export const x = 'x';`,
+      'libs/a/z.ts': `export const z = 'z-one';`,
+      'libs/a/t.ts': `export { z } from './z';`,
+      'libs/a/re.ts': `declare module './t' {\n  export const extra: string;\n}\nexport const re = 're';`,
+      'libs/b/index.ts': `import { x } from '../a/x';\nimport { z } from '../a/t';\nexport const b = x + z;`,
+    },
+    { ...options, built }
+  );
+  const fb = await build('dist');
+  const first = published(fb, 'dist');
+  expect(first.files[first.entries['@org/b']!]).not.toContain('z-one');
+
+  built.length = 0;
+  const x = path.join(root, 'libs/a/x.ts');
+  fs.writeFileSync(x, `import './re';\nexport const x = 'x';`);
+  await fb.build({ modifiedFiles: [x] });
+
+  expect(built.sort()).toEqual(['libs/a/index.ts', 'libs/b/index.ts']);
+  const second = published(fb, 'dist');
+  expect(second.files[second.entries['@org/b']!]).toContain('z-one');
+  const fresh = await build('fresh');
+  expect(second).toEqual(published(fresh, 'fresh'));
+  expect([...fb.inputs].sort()).toEqual([...fresh.inputs].sort());
 });
 
 // The navigator answers with the declaration file, and core follows it to the script.
