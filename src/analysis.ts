@@ -10,94 +10,6 @@ import { BASE_OPTIONS, compilerHost, type ParseFile, parseFresh } from './host.j
 
 type Surface = Map<string, BindingId>;
 
-interface StarExportAudit {
-  complete: boolean;
-  // Names the compiled file does not export: two stars carry them from different bindings, or a star
-  // has none to list.
-  ambiguous: Map<string, Set<ts.Symbol>>;
-}
-
-// CommonJS, `export =` and JSON: TypeScript lists names for an `export *` of one, while the built
-// file has them only at run time, if at all.
-const listsNoNames = (file: ts.SourceFile, module: ts.Symbol): boolean =>
-  !ts.isExternalModule(file) ||
-  !!module.exports?.has(ts.InternalSymbolName.ExportEquals) ||
-  file.fileName.endsWith(ts.Extension.Dcts);
-
-function auditStarExports(
-  program: ts.Program,
-  checker: ts.TypeChecker,
-  file: string,
-  seen: Set<string>
-): StarExportAudit {
-  const audit: StarExportAudit = { complete: true, ambiguous: new Map() };
-  if (seen.has(file)) return audit;
-  seen.add(file);
-
-  const source = program.getSourceFile(file);
-  if (!source) return { complete: false, ambiguous: audit.ambiguous };
-
-  const clash = (name: string, ...symbols: ts.Symbol[]) => {
-    const set = audit.ambiguous.get(name) ?? new Set<ts.Symbol>();
-    for (const symbol of symbols) set.add(symbol);
-    audit.ambiguous.set(name, set);
-  };
-
-  const fromStars = new Map<string, ts.Symbol>();
-  for (const statement of source.statements) {
-    if (!ts.isExportDeclaration(statement)) continue;
-    if (!statement.moduleSpecifier) continue;
-
-    if (statement.exportClause) continue;
-
-    const module = checker.getSymbolAtLocation(statement.moduleSpecifier);
-    if (!module) {
-      audit.complete = false;
-      continue;
-    }
-
-    const target = module.declarations?.find(ts.isSourceFile);
-    if (target && listsNoNames(target, module)) {
-      audit.complete = false;
-      for (const exported of module.exports?.values() ?? []) clash(exported.name, exported);
-      for (const exported of checker.getExportsOfModule(module)) clash(exported.name, exported);
-      continue;
-    }
-
-    for (const exported of checker.getExportsOfModule(module)) {
-      // No star carries a default.
-      if (exported.name === ts.InternalSymbolName.Default) continue;
-      const earlier = fromStars.get(exported.name);
-      if (earlier) {
-        const [before, now] = [bindingOf(checker, earlier), bindingOf(checker, exported)];
-        if (before !== now) {
-          clash(exported.name, earlier, exported);
-          // The compiled file has no type, so the value is not ambiguous there.
-          if (isValue(checker, before) !== isValue(checker, now)) audit.complete = false;
-          // Two unresolved imports may be one binding, which ES does export.
-          if (isUnresolved(before) || isUnresolved(now)) audit.complete = false;
-        }
-      }
-      fromStars.set(exported.name, exported);
-    }
-
-    if (!target) continue;
-    const nested = auditStarExports(program, checker, target.fileName, seen);
-    audit.complete &&= nested.complete;
-    for (const [name, clashing] of nested.ambiguous) clash(name, ...clashing);
-  }
-
-  // A type of the file itself hides the value of a star in TypeScript, not in the compiled file.
-  const own = checker.getSymbolAtLocation(source)?.exports;
-  for (const [name, exported] of fromStars) {
-    const hiding = own?.get(ts.escapeLeadingUnderscores(name));
-    if (!hiding || isValue(checker, bindingOf(checker, hiding))) continue;
-    if (isValue(checker, bindingOf(checker, exported))) audit.complete = false;
-  }
-
-  return audit;
-}
-
 // The flag sits on the specifier or the clause one or two levels up, and erases the whole chain.
 const isTypeOnlyAlias = (s: ts.Symbol): boolean =>
   !!s.declarations?.some(d =>
@@ -162,6 +74,66 @@ function bindingIds(): (binding: ts.Symbol) => BindingId {
   };
 }
 
+interface ModuleExports {
+  // Name to binding, null for a type.
+  own: Map<string, ts.Symbol | null>;
+  // The modules it has an `export *` of.
+  stars: ts.Symbol[];
+  // It has an `export *` whose names cannot be listed.
+  unlisted: boolean;
+}
+
+// CommonJS, `export =` and JSON: TypeScript lists names for an `export *` of one, while the built
+// file has them only at run time, if at all.
+function listsNoNames(module: ts.Symbol): boolean {
+  const file = module.declarations?.find(ts.isSourceFile);
+  return (
+    !!module.exports?.has(ts.InternalSymbolName.ExportEquals) ||
+    (!!file && (!ts.isExternalModule(file) || file.fileName.endsWith(ts.Extension.Dcts)))
+  );
+}
+
+// TypeScript's own names start with two underscores, and it escapes a third onto those of a file.
+const isInternal = (key: ts.__String) => /^__[^_]/.test(key as string);
+
+function readExports(checker: ts.TypeChecker, module: ts.Symbol): ModuleExports {
+  const table = module.exports ?? new Map<ts.__String, ts.Symbol>();
+  const exported = table.has(ts.InternalSymbolName.ExportEquals)
+    ? checker.getExportsOfModule(module)
+    : [...table].flatMap(([key, symbol]) => (isInternal(key) ? [] : [symbol]));
+  const own = new Map(
+    exported.map(symbol => {
+      const binding = bindingOf(checker, symbol);
+      return [symbol.name, isValue(checker, binding) ? binding : null];
+    })
+  );
+
+  const declarations = table.get(ts.InternalSymbolName.ExportStar)?.declarations ?? [];
+  const targets = declarations
+    .filter(ts.isExportDeclaration)
+    .map(star => star.moduleSpecifier && checker.getSymbolAtLocation(star.moduleSpecifier));
+  const stars = targets.filter(target => target !== undefined).filter(t => !listsNoNames(t));
+  return { own, stars, unlisted: stars.length < targets.length };
+}
+
+// As ES resolves an export: a value a file exports itself ends the search through its stars. A type
+// does not, since the compiled file has none.
+function candidatesFor(
+  name: string,
+  root: ts.Symbol,
+  reached: ReadonlyMap<ts.Symbol, ModuleExports>
+): Set<ts.Symbol | null> {
+  const found = new Set<ts.Symbol | null>();
+  const pending = new Set([root]);
+  for (const module of pending) {
+    const { own, stars } = reached.get(module)!;
+    const binding = own.get(name);
+    if (binding !== undefined) found.add(binding);
+    if (!binding) for (const star of stars) pending.add(star);
+  }
+  return found;
+}
+
 function surfaceOf(
   program: ts.Program,
   idOf: (binding: ts.Symbol) => BindingId,
@@ -175,18 +147,34 @@ function surfaceOf(
   if (program.getSyntacticDiagnostics(source).length > 0) return null;
 
   const checker = program.getTypeChecker();
-  const audit = auditStarExports(program, checker, file, new Set());
-  if (requireComplete && !audit.complete) return null;
+  const root = checker.getSymbolAtLocation(source);
+  if (!root) return null;
 
-  const moduleSymbol = checker.getSymbolAtLocation(source);
-  if (!moduleSymbol) return null;
+  const reached = new Map<ts.Symbol, ModuleExports>();
+  const pending = [root];
+  for (const module of pending) {
+    if (reached.has(module)) continue;
+    const read = readExports(checker, module);
+    // No star carries a default.
+    if (module !== root) read.own.delete(ts.InternalSymbolName.Default);
+    reached.set(module, read);
+    pending.push(...read.stars);
+  }
+  if (requireComplete && [...reached.values()].some(module => module.unlisted)) return null;
 
   const surface: Surface = new Map();
-  for (const exported of checker.getExportsOfModule(moduleSymbol)) {
-    // Only where the clash actually won: an explicit export of the same name shadows it.
-    if (audit.ambiguous.get(exported.name)?.has(exported)) continue;
-    const binding = bindingOf(checker, exported);
-    if (isValue(checker, binding)) surface.set(exported.name, idOf(binding));
+  for (const name of new Set([...reached.values()].flatMap(({ own }) => [...own.keys()]))) {
+    const candidates = candidatesFor(name, root, reached);
+    const values = [...candidates].filter(binding => binding !== null);
+    // Exported as neither.
+    if (values.filter(binding => !isUnresolved(binding)).length > 1) continue;
+    // TypeScript lets a type hide the value of a star, and two unresolved imports may be one binding:
+    // the compiled file may export this name.
+    if (values.length > 0 && candidates.size > 1) {
+      if (requireComplete) return null;
+      continue;
+    }
+    if (values[0]) surface.set(name, idOf(values[0]));
   }
   return surface;
 }
