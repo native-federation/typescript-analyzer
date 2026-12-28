@@ -306,28 +306,6 @@ it.each([
   expect([...fb.inputs].sort()).toEqual([...fresh.inputs].sort());
 });
 
-// The analyzer answers with the declaration file, and core follows it to the script.
-it('shares what the script of a built library imports, not what its types do', async () => {
-  const { build, published } = createWorkspace({
-    ...FILES,
-    'tsconfig.json': JSON.stringify({
-      compilerOptions: { paths: { '@org/lib': ['./built/lib'] } },
-    }),
-    'src/app.tsx': `export { hidden as App } from '@org/lib';`,
-    'built/lib/package.json': JSON.stringify({
-      name: '@org/lib',
-      version: '1.0.0',
-      module: './bundle/lib.mjs',
-      exports: { '.': { types: './index.d.ts', default: './bundle/lib.mjs' } },
-    }),
-    'built/lib/index.d.ts': `import type { T } from 'only-types';\nimport type { B } from 'ui';\nexport declare const hidden: T | B;`,
-    'built/lib/bundle/lib.mjs': `import 'from-hidden';\nimport { button } from 'ui';\nexport const hidden = button;`,
-  });
-
-  const { entries } = published(await build('dist'), 'dist');
-  expect(Object.keys(entries).sort()).toEqual(['from-hidden', 'ui']);
-});
-
 // What a build shares when the app is these files, and its aliases are not mappings.
 async function sharedBy(compilerOptions: object, files: Record<string, string>) {
   const { build, published } = createWorkspace({
@@ -364,6 +342,23 @@ it.each<[string, object, Record<string, string>, string[]]>([
       'src/types.d.ts': `import type { P } from 'from-hidden';\nexport declare const p: P;`,
     },
     [],
+  ],
+  // The analyzer answers with the declaration file, and core follows it to the script.
+  [
+    'what the script of a built library behind an alias imports, not what its types do',
+    { paths: { '@org/lib': ['./built/lib'] } },
+    {
+      'src/app.tsx': `export { hidden as App } from '@org/lib';`,
+      'built/lib/package.json': JSON.stringify({
+        name: '@org/lib',
+        version: '1.0.0',
+        module: './bundle/lib.mjs',
+        exports: { '.': { types: './index.d.ts', default: './bundle/lib.mjs' } },
+      }),
+      'built/lib/index.d.ts': `import type { T } from 'only-types';\nimport type { B } from 'ui';\nexport declare const hidden: T | B;`,
+      'built/lib/bundle/lib.mjs': `import 'from-hidden';\nimport { button } from 'ui';\nexport const hidden = button;`,
+    },
+    ['from-hidden', 'ui'],
   ],
   [
     'an installed package an alias pattern matches but no target holds',

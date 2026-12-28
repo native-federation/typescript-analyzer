@@ -3,10 +3,11 @@
 ## Rules
 
 - `typescript` is a regular dependency with a wide range, `>=5.0.0 <7`.
-- `src/index.ts` imports it only once its factory is called, so importing this package does not load
-  TypeScript.
-- 5.0 is the lowest version that has the module resolution core relies on. TypeScript 7 ships
-  without the JS API.
+- `src/index.ts` imports it only once core opens the analyzer: neither importing this package nor
+  calling `typescriptAnalyzer` loads TypeScript.
+- 5.0 is the lowest version that has the module resolution core relies on. The main entry of
+  TypeScript 7 exports only its version, and its JS API is a different one, at `typescript/sync` and
+  `typescript/async`.
 - CI runs the typecheck and the suite a second time with the lowest version of the range
   installed, so the floor is tested, not assumed: source and specs must typecheck on the floor as
   well as on the version the lockfile pins. Raising the floor is a deliberate change to the range.
