@@ -28,9 +28,9 @@ this package know each other only by it.
 
 ## Versions
 
-The minor follows core's: 5.1.x goes with core 5.1.x. A new core minor changes the peer range
-(`~5.1.0`) and the core dev dependency in one PR. Renovate leaves core alone for that reason. A
-release fails when its tag or the installed core is outside the peer range.
+The minor follows core's: 5.0.x goes with core 5.0.x. A new core minor changes the peer range
+(`~5.1.0` for 5.1) and the core dev dependency in one PR. Renovate leaves core alone for that reason.
+A release fails when its tag or the installed core is outside the peer range.
 
 A release is a pushed tag: `release.yml` takes the version from it (a prerelease goes to the `next`
 dist-tag) and stages the package on npm. The version in `package.json` is not kept up to date.

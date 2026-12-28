@@ -62,9 +62,10 @@ If an installed package has both `x.ts` and `x.js`, it reads `x.ts`.
 
 ## Versions
 
-- **Core:** this package follows core's minor. Use 5.1.x with core 5.1.x.
+- **Core:** this package follows core's minor. Use 5.0.x with core 5.0.x, from 5.0.0-next.7.
 - **TypeScript:** 5.0 up to and including 6. Your workspace's copy is used when it is in that range
-  ([why](docs/typescript-dependency.md)). The version of this package says nothing about TypeScript.
+  ([why](docs/typescript-dependency.md)). A workspace on TypeScript 7 gets a second copy, for the
+  analyzer only. The version of this package says nothing about TypeScript.
 - **Node:** 22 and newer.
 
 ## License
