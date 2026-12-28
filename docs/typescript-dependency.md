@@ -15,6 +15,17 @@
 - Core is a peer dependency, imported for its types only. The provider reads the disk with a reader
   of its own (`src/file-reader.ts`).
 
+**How it reads**
+
+- Which import is a type import is syntax only: `import { type C, D }` is a value import, and so is
+  `import { type B }` under `verbatimModuleSyntax`, or under `importsNotUsedAsValues` `preserve` or
+  `error` on TypeScript 5.0-5.4.
+- A bare import resolves with the conditions of a bundler, whatever `moduleResolution` says: under
+  `nodenext` a CommonJS importer takes the `require` file of `#x`, while the bundler builds the
+  `import` one.
+- The analysis keeps the files of its last program, for every session it opens: a file whose text is
+  unchanged is not parsed or bound again, except one declaring an ambient module.
+
 ## Why
 
 - The provider reads tsconfig files, lists imports and reads exports with TypeScript's API, the way the
@@ -30,12 +41,22 @@
 
 - `typescript` as a peer dependency: npm fails an install when a peer range does not match instead of
   installing a second copy, which would block workspaces on another TypeScript version.
+- Passing the last program as `oldProgram`: with every file unchanged, TypeScript keeps the old
+  module resolutions unless the host reports them invalid, which needs a file watcher, and the
+  provider has none. A file added beside a directory index would go unseen.
 
 ## Limits
 
 - A TypeScript API newer than the floor fails the floor typecheck when the source calls it; an API
   reached in another way fails the floor run only as far as the suite covers it.
+- In an installed `.js`, `.mjs` or `.cjs` file a type import (Flow) may count as a value import.
+- An analysis session alive across an edit answers from its own program. On TypeScript 5.0-5.2 it may
+  also decline, or follow an import as the disk now resolves it, but never answers with a binding its
+  program lacks.
+- A file with a chain of about a thousand calls overflows TypeScript itself, `tsc` included, and
+  fails the build when the analysis reads it.
 - Supporting TypeScript 7 needs a second implementation, not only a wider range.
 
-Enforced by: `.github/workflows/verify.yml`, `eslint.config.mjs`
+Enforced by: `.github/workflows/verify.yml`, `eslint.config.mjs`, `src/navigator.spec.ts`,
+`src/analysis.spec.ts`
 Issues: core#133, core#158, core#229

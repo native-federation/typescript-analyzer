@@ -5,6 +5,7 @@ import { createRequire } from 'module';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import * as esbuild from 'esbuild';
+import ts from 'typescript';
 import { expect, it, onTestFinished } from 'vitest';
 import {
   federationBuilder,
@@ -276,7 +277,7 @@ it.each([
 });
 
 // The provider answers with the declaration file, and core follows it to the script.
-it('shares what the script of a built library imports', async () => {
+it('shares what the script of a built library imports, not what its types do', async () => {
   const { build, published } = createWorkspace({
     ...FILES,
     'tsconfig.json': JSON.stringify({
@@ -289,10 +290,124 @@ it('shares what the script of a built library imports', async () => {
       module: './bundle/lib.mjs',
       exports: { '.': { types: './index.d.ts', default: './bundle/lib.mjs' } },
     }),
-    'built/lib/index.d.ts': 'export declare const hidden: string;',
-    'built/lib/bundle/lib.mjs': `import 'from-hidden';\nexport const hidden = 'hidden';`,
+    'built/lib/index.d.ts': `import type { T } from 'only-types';\nimport type { B } from 'ui';\nexport declare const hidden: T | B;`,
+    'built/lib/bundle/lib.mjs': `import 'from-hidden';\nimport { button } from 'ui';\nexport const hidden = button;`,
   });
 
   const { entries } = published(await build('dist'), 'dist');
-  expect(Object.keys(entries)).toEqual(['from-hidden']);
+  expect(Object.keys(entries).sort()).toEqual(['from-hidden', 'ui']);
 });
+
+// What a build shares when the app is these files, and its aliases are not mappings.
+async function sharedBy(compilerOptions: object, files: Record<string, string>) {
+  const { build, published } = createWorkspace({
+    ...FILES,
+    'tsconfig.json': JSON.stringify({ compilerOptions }),
+    'federation.config.mjs': FILES['federation.config.mjs'].replace(/sharedMappings: .*/, ''),
+    ...files,
+  });
+  return Object.keys(published(await build('dist'), 'dist').entries).sort();
+}
+
+const manifest = (more: object) =>
+  JSON.stringify({ ...JSON.parse(FILES['package.json']), ...more });
+
+it.each<[string, object, Record<string, string>, string[]]>([
+  [
+    'require() and the imports the compiler adds',
+    { jsx: 'react-jsx', jsxImportSource: 'jsx-lib', importHelpers: true },
+    {
+      'package.json': manifest({
+        dependencies: { ui: '*', 'jsx-lib': '*', 'from-hidden': '*', tslib: '*', unused: '*' },
+      }),
+      'src/app.tsx': `const ui = require('ui');\nexport const App = () => <p>{ui}</p>;`,
+      'node_modules/jsx-lib/jsx-runtime.js': `require('from-hidden');\nexport const jsx = () => null;`,
+      ...installed('tslib', { 'index.js': '' }),
+    },
+    ['from-hidden', 'jsx-lib/jsx-runtime', 'tslib', 'ui'],
+  ],
+  [
+    'nothing for `/// <reference>` and the type imports behind it',
+    {},
+    {
+      'src/app.tsx': `/// <reference types="ui" />\n/// <reference path="./types.d.ts" />\nexport const App = 1;`,
+      'src/types.d.ts': `import type { P } from 'from-hidden';\nexport declare const p: P;`,
+    },
+    [],
+  ],
+  [
+    'an installed package an alias pattern matches but no target holds',
+    { paths: { '@org/*': ['./libs/*'] } },
+    {
+      'package.json': manifest({ dependencies: { '@org/ds': '*', unused: '*' } }),
+      'src/app.tsx': `import '@org/ds';\nexport { ui as App } from '@org/ui';`,
+      'libs/ui/index.ts': `export const ui = 'ui';`,
+      ...installed('@org/ds', { 'index.js': '' }),
+    },
+    ['@org/ds'],
+  ],
+  [
+    'an installed package under a catch-all alias',
+    { paths: { '*': ['./src/*'] } },
+    { 'src/app.tsx': `export { button as App } from 'ui';` },
+    ['ui'],
+  ],
+  [
+    'what a file reached through the baseUrl imports',
+    { baseUrl: '.' },
+    {
+      'src/app.tsx': `export { x as App } from 'src/lib/x';`,
+      'src/lib/x.ts': `export { button as x } from 'ui';`,
+    },
+    ['ui'],
+  ],
+  [
+    "what an installed package imports by a name the app's baseUrl also holds",
+    { baseUrl: 'src' },
+    {
+      'src/app.tsx': `export { button as App } from 'ui';`,
+      'src/from-hidden/index.ts': `import 'only-types';`,
+      'node_modules/ui/index.js': `import 'from-hidden';\nexport const button = 'button';`,
+    },
+    ['from-hidden', 'ui'],
+  ],
+  [
+    'what a file behind a package.json imports specifier imports',
+    { module: 'esnext', moduleResolution: 'bundler' },
+    {
+      'package.json': manifest({ imports: { '#lib': './src/lib/x.ts' } }),
+      'src/app.tsx': `export { x as App } from '#lib';`,
+      'src/lib/x.ts': `export { button as x } from 'ui';`,
+    },
+    ['ui'],
+  ],
+  [
+    'a package imported with a type and a value binding',
+    {},
+    { 'src/app.tsx': `import { type B, button } from 'ui';\nexport const App: B = button;` },
+    ['ui'],
+  ],
+  [
+    'a package imported with type bindings only under verbatimModuleSyntax',
+    { verbatimModuleSyntax: true },
+    { 'src/app.tsx': `import { type B } from 'ui';\nexport const App: B = 1;` },
+    ['ui'],
+  ],
+])('shares %s', async (_, compilerOptions, files, shared) => {
+  expect(await sharedBy(compilerOptions, files)).toEqual(shared);
+});
+
+// The absolute target `${configDir}` gives (TypeScript 5.5+), joined to a base, would lose the file.
+it.skipIf(/^5\.[0-4]$/.test(ts.versionMajorMinor))(
+  'shares what a file behind an alias with an absolute target imports',
+  async () => {
+    const shared = await sharedBy(
+      { paths: { '@app/*': ['${configDir}/src/app/*'] } },
+      {
+        'src/app.tsx': `export { x as App } from '@app/x';`,
+        'src/app/x.ts': `export { button as x } from 'ui';`,
+      }
+    );
+    expect(shared).toEqual(['ui']);
+  }
+);
