@@ -11,6 +11,7 @@ import {
   federationBuilder,
   type FederationBuilder,
   type FederationInfo,
+  type NFAdapterOptions,
   type NFBuildAdapter,
   type NFBundleOptions,
 } from '@softarc/native-federation';
@@ -163,15 +164,17 @@ function createWorkspace(files: Record<string, string>, adapterOptions: AdapterO
   const { root, dispose } = writeWorkspace(files);
   onTestFinished(dispose);
 
-  const build = async (outputPath: string) => {
+  const build = async (
+    outputPath: string,
+    provider: NFAdapterOptions['provider'] = typescriptProvider({ tsConfig: 'tsconfig.json' })
+  ) => {
     const fb = await federationBuilder.init({
       options: {
         workspaceRoot: root,
         outputPath,
         federationConfig: 'federation.config.mjs',
-        tsConfig: 'tsconfig.json',
         cacheRoot: `.cache/${outputPath}`,
-        provider: typescriptProvider,
+        provider,
       },
       adapter: createAdapter(root, adapterOptions),
     });
@@ -221,6 +224,33 @@ it('publishes what the compiler reads, and rebuilds what a save changes', async 
   expect(b).toContain('value-one');
   expect(b).not.toContain('@org/a');
   expect(second).toEqual(published(await build('fresh'), 'fresh'));
+});
+
+it('reads through no alias without a tsConfig, and fails on one that does not exist', async () => {
+  const { build, published } = createWorkspace({
+    ...FILES,
+    'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '@org/a': ['./libs/a'] } } }),
+    'federation.config.mjs': FILES['federation.config.mjs'].replace(/sharedMappings: .*/, ''),
+    'src/app.tsx': `export const App = () => [import('@org/a'), import('ui')];`,
+    'libs/a/index.ts': `import 'from-hidden';`,
+  });
+  const sharedWith = async (outputPath: string, provider: NFAdapterOptions['provider']) =>
+    Object.keys(published(await build(outputPath, provider), outputPath).entries).sort();
+
+  const tsConfig = 'tsconfig.json';
+  expect(await sharedWith('with', typescriptProvider({ tsConfig }))).toEqual(['from-hidden', 'ui']);
+  await expect(build('missing', typescriptProvider({ tsConfig: 'no.json' }))).rejects.toThrow(
+    /The tsconfig 'no\.json' resolves to .*, which does not exist\. A relative tsConfig/
+  );
+  expect(await sharedWith('without', typescriptProvider())).toEqual(['ui']);
+});
+
+it('fails a build that passes the provider uncalled', async () => {
+  const { build } = createWorkspace(FILES);
+  // @ts-expect-error it takes the options, and returns what core calls
+  await expect(build('dist', typescriptProvider)).rejects.toThrow(
+    'provider.aliases is not a function'
+  );
 });
 
 // a's compiled barrel has no `Store`, so an import of it from '@org/a' would not load.

@@ -4,6 +4,8 @@ import type { FileReader } from '../file-reader.js';
 export interface MemoryReader extends FileReader {
   setFile(file: string, text: string): MemoryReader;
   setSymlink(link: string, target: string): MemoryReader;
+  /** The spelling on disk of a file asked for in another case. */
+  setDiskCase(file: string, spelling: string): MemoryReader;
   remove(file: string): void;
 }
 
@@ -11,6 +13,7 @@ export function createMemoryReader(): MemoryReader {
   const files = new Map<string, string>();
   const dirs = new Set<string>();
   const links = new Map<string, string>();
+  const diskCase = new Map<string, string>();
 
   const toKey = (p: string) => path.resolve(p).replace(/\\/g, '/');
   // Follows every link in the path, chained ones too.
@@ -36,6 +39,10 @@ export function createMemoryReader(): MemoryReader {
       links.set(toKey(link), toKey(target));
       return reader;
     },
+    setDiskCase(file, spelling) {
+      diskCase.set(toKey(file), spelling);
+      return reader;
+    },
     remove: file => void files.delete(toKey(file)),
 
     readText(file) {
@@ -52,6 +59,7 @@ export function createMemoryReader(): MemoryReader {
       return [...new Set(inside.map(key => path.posix.basename(key)))];
     },
     realpath: deref,
+    realpathNative: file => diskCase.get(toKey(file)) ?? deref(file),
   };
   return reader;
 }

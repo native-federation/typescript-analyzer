@@ -13,7 +13,6 @@ const f = (p: string) => path.join(ROOT, p);
 function sessionOf(io: MemoryReader, roots: string[], aliases: AliasMap = {}) {
   const navigator = createTypescriptNavigator(io, {
     workspaceRoot: ROOT,
-    tsConfig: null,
   });
   return createTypescriptAnalysis(io).session(roots.map(f), (specifier, fromFile) =>
     navigator.resolve(specifier, fromFile, { aliases })
@@ -274,7 +273,6 @@ describe('parsed files shared across sessions', () => {
     const { parse, parsed, total } = countingParse();
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: ROOT,
-      tsConfig: null,
     });
     const analysis = createTypescriptAnalysis(io, parse);
     return {

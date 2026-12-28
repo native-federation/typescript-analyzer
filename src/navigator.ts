@@ -10,7 +10,7 @@ import type {
 } from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
 import { BASE_OPTIONS, compilerHost, readOrUndefined } from './host.js';
-import { readAliases, readCompilerOptions } from './tsconfig.js';
+import { readAliases, readCompilerOptions, resolveTsConfig } from './tsconfig.js';
 
 const ASSET =
   /\.(css|scss|sass|less|styl|json|html|txt|md|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|wasm|mp3|mp4|webm|wav)$/i;
@@ -148,8 +148,12 @@ function tryLexSpecifiers(io: FileReader, text: string, file: string): string[] 
   }
 }
 
-export function createTypescriptNavigator(io: FileReader, ctx: ProviderOptions): ModuleNavigator {
-  const compilerOptions = ctx.tsConfig ? readCompilerOptions(io, ctx.tsConfig) : {};
+export function createTypescriptNavigator(
+  io: FileReader,
+  { workspaceRoot, tsConfig }: ProviderOptions & { tsConfig?: string }
+): ModuleNavigator {
+  const buildConfig = tsConfig && resolveTsConfig(io, workspaceRoot, tsConfig);
+  const compilerOptions = buildConfig ? readCompilerOptions(io, buildConfig) : {};
   const injected = injectedImports(compilerOptions);
   // TypeScript 5.5 and later ignore `importsNotUsedAsValues`.
   const verbatim =
@@ -258,5 +262,9 @@ export function createTypescriptNavigator(io: FileReader, ctx: ProviderOptions):
     return edges;
   };
 
-  return { aliases: tsConfig => readAliases(io, tsConfig), resolve, imports };
+  return {
+    aliases: (file = buildConfig) => (file ? readAliases(io, file) : {}),
+    resolve,
+    imports,
+  };
 }

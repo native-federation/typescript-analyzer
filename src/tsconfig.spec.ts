@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import ts from 'typescript';
-import { readAliases } from './tsconfig.js';
+import { readAliases, resolveTsConfig } from './tsconfig.js';
 import { createMemoryReader } from './__test-helpers__/memory-reader.js';
 import type { FileReader } from './file-reader.js';
 
@@ -16,6 +16,41 @@ function readMappings(io: FileReader, tsConfig: string) {
   );
   return { paths, keys: Object.keys(aliases) };
 }
+
+describe('resolveTsConfig', () => {
+  it('resolves a relative tsConfig against the workspace root', () => {
+    const file = path.join(ROOT, 'apps/shell/tsconfig.federation.json');
+    const io = createMemoryReader().setFile(file, '{}');
+    expect(resolveTsConfig(io, ROOT, 'apps/shell/tsconfig.federation.json')).toBe(file);
+  });
+
+  it('keeps an absolute tsConfig', () => {
+    const file = path.resolve('/elsewhere/tsconfig.app.json');
+    const io = createMemoryReader().setFile(file, '{}');
+    expect(resolveTsConfig(io, ROOT, file)).toBe(file);
+  });
+
+  it('returns the on-disk spelling, but the name of a link', () => {
+    const asked = path.join(ROOT, 'Apps/tsconfig.app.json');
+    const disk = path.join(ROOT, 'apps/tsconfig.app.json');
+    const link = path.join(ROOT, 'linked.json');
+    const io = createMemoryReader().setFile(asked, '{}').setDiskCase(asked, disk);
+    io.setSymlink(link, asked);
+    expect(resolveTsConfig(io, ROOT, 'Apps/tsconfig.app.json')).toBe(disk);
+    expect(resolveTsConfig(io, ROOT, 'linked.json')).toBe(link);
+  });
+
+  // A tsconfig that resolves only against cwd is not read either.
+  it('throws naming the resolved path when the file does not exist', () => {
+    const io = createMemoryReader().setFile(path.resolve('tsconfig.app.json'), '{}');
+    const missing = path.join(ROOT, 'tsconfig.app.json');
+    expect(() => resolveTsConfig(io, ROOT, 'tsconfig.app.json')).toThrow(
+      `The tsconfig 'tsconfig.app.json' resolves to ${missing}, which does not exist. A relative ` +
+        'tsConfig is read against the workspace root.'
+    );
+    expect(() => resolveTsConfig(io, ROOT, missing)).toThrow(/does not exist\.$/);
+  });
+});
 
 const writeTsConfig = (paths: Record<string, string[]> | undefined) =>
   createMemoryReader().setFile(

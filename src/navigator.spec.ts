@@ -4,16 +4,15 @@ import ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
 import { typescriptProvider } from './index.js';
 import { createMemoryReader, type MemoryReader } from './__test-helpers__/memory-reader.js';
-import type { ImportEdge, ProviderOptions } from '@softarc/native-federation/internal';
+import type { ImportEdge } from '@softarc/native-federation/internal';
 
 const ROOT = path.resolve('/ws');
 const f = (p: string) => path.join(ROOT, p);
 const TSCONFIG = f('tsconfig.json');
 const NONE = { aliases: {} };
 
-const context = (overrides: Partial<ProviderOptions> = {}): ProviderOptions => ({
+const context = (overrides: { tsConfig?: string } = {}) => ({
   workspaceRoot: ROOT,
-  tsConfig: null,
   ...overrides,
 });
 
@@ -492,15 +491,20 @@ describe('createTypescriptNavigator: resolve', () => {
 });
 
 describe('typescriptProvider', () => {
-  it('rejects when the tsConfig cannot be read', async () => {
-    await expect(
-      typescriptProvider(context({ tsConfig: f('no-such-dir/tsconfig.json') }))
-    ).rejects.toThrow(/Could not parse/);
+  it('rejects when the tsConfig does not exist', async () => {
+    const provider = typescriptProvider({ tsConfig: 'no-such-dir/tsconfig.json' });
+    await expect(provider({ workspaceRoot: ROOT })).rejects.toThrow(
+      `The tsconfig 'no-such-dir/tsconfig.json' resolves to ${f('no-such-dir/tsconfig.json')}`
+    );
   });
 
-  it('reads the aliases of any tsconfig, whatever the build compiles with', () => {
+  it('reads the aliases of the build, none without a tsConfig, and those of any other tsconfig', () => {
     const io = withCompilerOptions(createMemoryReader(), { paths: { '@a': ['a/index.ts'] } });
+    const build = createTypescriptNavigator(io, context({ tsConfig: 'tsconfig.json' }));
+    expect(build.aliases()).toEqual({ '@a': [f('a/index.ts')] });
+
     const navigator = createTypescriptNavigator(io, context());
+    expect(navigator.aliases()).toEqual({});
     expect(navigator.aliases(TSCONFIG)).toEqual({ '@a': [f('a/index.ts')] });
     expect(() => navigator.aliases(f('missing.json'))).toThrow(/Could not parse .*missing\.json/);
   });

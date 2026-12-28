@@ -5,14 +5,20 @@ import { createTypescriptAnalysis } from '../analysis.js';
 import type { FileReader } from '../file-reader.js';
 import { createTypescriptNavigator } from '../navigator.js';
 
-export const standInOptions = (io: FileReader): Required<Pick<NFAdapterOptions, 'provider'>> => ({
+export const standInOptions = (
+  io: FileReader,
+  tsConfig?: string
+): Required<Pick<NFAdapterOptions, 'provider'>> => ({
   provider: async options => ({
-    ...createTypescriptNavigator(io, options),
+    ...createTypescriptNavigator(io, { ...options, tsConfig }),
     ...createTypescriptAnalysis(io),
   }),
 });
 
-export const standInProvider = (io: FileReader): ModuleNavigator & ModuleAnalysis => ({
-  ...createTypescriptNavigator(io, { workspaceRoot: '/', tsConfig: null }),
+export const standInProvider = (
+  io: FileReader,
+  tsConfig?: string
+): ModuleNavigator & ModuleAnalysis => ({
+  ...createTypescriptNavigator(io, { workspaceRoot: '/', tsConfig }),
   ...createTypescriptAnalysis(io),
 });

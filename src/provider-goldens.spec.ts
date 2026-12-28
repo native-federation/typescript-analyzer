@@ -169,7 +169,6 @@ describe('alias golden', () => {
     try {
       const aliases = createTypescriptNavigator(io, {
         workspaceRoot: ROOT,
-        tsConfig: null,
       }).aliases(tsConfig);
       return Object.fromEntries(
         Object.entries(aliases).map(([k, targets]) => [k, targets.map(rel)])
@@ -262,7 +261,6 @@ describe('package-edge golden', () => {
   function edgesOf({ io, entry }: { io: MemoryReader; entry: string }): Record<string, Edge[]> {
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: ROOT,
-      tsConfig: null,
     });
     const graph: Record<string, Edge[]> = {};
     const queue = [f(entry)];
@@ -589,7 +587,6 @@ describe('analysis golden', () => {
     };
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: ROOT,
-      tsConfig: null,
     });
     const analysis = createTypescriptAnalysis(io);
     const open = () =>

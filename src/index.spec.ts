@@ -6,10 +6,11 @@ vi.mock('typescript', () => {
   throw new Error('loaded typescript');
 });
 
-it('loads TypeScript on the first call, not on import', async () => {
+it('loads TypeScript when core opens it, not on import or for the options', async () => {
   const { typescriptProvider } = await import('./index.js');
+  const provider = typescriptProvider({ tsConfig: 'tsconfig.json' });
   expect(loaded.typescript).toBe(false);
 
-  await expect(typescriptProvider({ workspaceRoot: '/', tsConfig: null })).rejects.toThrow();
+  await expect(provider({ workspaceRoot: '/' })).rejects.toThrow();
   expect(loaded.typescript).toBe(true);
 });

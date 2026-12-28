@@ -18,11 +18,22 @@ describe('createTypescriptNavigator on Windows paths', () => {
       .setFile('C:\\ws\\dist\\a.ts', '');
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: 'C:\\ws',
-      tsConfig: null,
     });
     expect(navigator.resolve('./lib', 'C:\\ws\\dist\\a.ts', { aliases: {} })).toBe(
       'C:\\ws\\dist\\lib\\index.d.ts'
     );
+  });
+
+  // An adapter may report the drive in another case than core's workspaceRoot has. Core compares the
+  // files of the aliases with those of the mappings by case.
+  it('gives the aliases of an absolute tsConfig in the case of the disk', () => {
+    const tsConfig = 'c:\\ws\\tsconfig.json';
+    const disk = 'C:\\ws\\tsconfig.json';
+    const text = '{ "compilerOptions": { "paths": { "@a": ["a.ts"] } } }';
+    const io = createMemoryReader().setFile(tsConfig, text).setFile(disk, text);
+    io.setDiskCase(tsConfig, disk);
+    const navigator = createTypescriptNavigator(io, { workspaceRoot: 'C:\\ws', tsConfig });
+    expect(navigator.aliases()).toEqual({ '@a': ['C:\\ws\\a.ts'] });
   });
 
   it('names a tsconfig that does not parse', () => {
@@ -32,7 +43,6 @@ describe('createTypescriptNavigator on Windows paths', () => {
     expect(() =>
       createTypescriptNavigator(io, {
         workspaceRoot: 'C:\\ws',
-        tsConfig: null,
       }).aliases(tsConfig)
     ).toThrow(`Could not parse ${tsConfig}`);
   });

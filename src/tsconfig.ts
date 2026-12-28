@@ -8,6 +8,21 @@ import { readOrUndefined } from './host.js';
 // (package `extends`). The file itself is parsed before, so each is about one it extends.
 const breaksExtends = ({ code }: ts.Diagnostic) => code < 2000 || [5012, 5083, 6053].includes(code);
 
+export function resolveTsConfig(io: FileReader, workspaceRoot: string, tsConfig: string): string {
+  const file = path.resolve(workspaceRoot, tsConfig);
+  if (!io.isFile(file)) {
+    const relative = path.isAbsolute(tsConfig)
+      ? ''
+      : ' A relative tsConfig is read against the workspace root.';
+    throw new Error(
+      `The tsconfig '${tsConfig}' resolves to ${file}, which does not exist.${relative}`
+    );
+  }
+  // Every alias descends from this path, and core compares paths by case. A link keeps its name.
+  const onDisk = io.realpathNative(file);
+  return onDisk.toLowerCase() === file.toLowerCase() ? onDisk : file;
+}
+
 export function readCompilerOptions(io: FileReader, tsConfigPath: string): ts.CompilerOptions {
   // TypeScript cannot report a parse error for a path with backslashes.
   const { config, error } = ts.readConfigFile(tsConfigPath.replace(/\\/g, '/'), () =>

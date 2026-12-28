@@ -18,7 +18,7 @@ npm i @softarc/native-federation@next @softarc/native-federation-typescript@next
 An adapter pins both with `~`, and to the exact version while it uses prereleases: what core and the
 provider expect of each other may change in a minor, and in any prerelease.
 
-Pass the provider, uncalled, to `federationBuilder.init`:
+Pass the provider to `federationBuilder.init`, with the tsconfig your build compiles with:
 
 ```ts
 import { federationBuilder } from '@softarc/native-federation';
@@ -29,8 +29,7 @@ const fb = await federationBuilder.init({
     workspaceRoot,
     outputPath,
     federationConfig: 'federation.config.mjs',
-    tsConfig: 'tsconfig.json',
-    provider: typescriptProvider,
+    provider: typescriptProvider({ tsConfig: 'tsconfig.json' }),
   },
   adapter,
 });
@@ -38,6 +37,10 @@ const fb = await federationBuilder.init({
 
 It reads the aliases of a tsconfig, resolves specifiers, lists what a file imports, and tells which
 exports of two files are the same binding. TypeScript loads when core opens it, not on import.
+
+`tsConfig` is read against `workspaceRoot`, and one that does not exist fails the build. Without it,
+imports resolve through no `paths` or `baseUrl`, and none are added for JSX or helpers. The provider
+never looks for one itself: it could find a file your build does not compile with.
 
 ## Versions
 
