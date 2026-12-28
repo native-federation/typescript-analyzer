@@ -24,6 +24,16 @@ describe('createTypescriptNavigator on Windows paths', () => {
     );
   });
 
+  it('knows the own files of an aliased package from those of another', () => {
+    const own = 'C:\\ws\\node_modules\\@org\\ds\\src\\index.ts';
+    const other = 'C:\\ws\\node_modules\\kit\\index.js';
+    const io = createMemoryReader().setFile(own, '').setFile(other, '');
+    const navigator = createTypescriptNavigator(io, { workspaceRoot: 'C:\\ws' });
+    const scope = { aliases: { '@org/ds': [own], '@/kit': [other] } };
+    expect(navigator.resolve('@org/ds', 'C:\\ws\\a.ts', scope)).toBeNull();
+    expect(navigator.resolve('@/kit', 'C:\\ws\\a.ts', scope)).toBe(other);
+  });
+
   // An adapter may report the drive in another case than core's workspaceRoot has. Core compares the
   // files of the aliases with those of the mappings by case.
   it('gives the aliases of an absolute tsConfig in the case of the disk', () => {

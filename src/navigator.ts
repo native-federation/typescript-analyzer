@@ -40,6 +40,15 @@ function aliasTargets(specifier: string, aliases: AliasMap): string[] {
 
 const isInstalled = (file: string) => file.split(path.sep).includes('node_modules');
 
+// By the file, not the alias target: `vue` to `vue/dist/vue.d.ts` or `@types/vue` still means `vue`,
+// while `react` to `preact/compat` does not mean `react`. `@org/ui` has `@types/org__ui`.
+const isInOwnPackage = (specifier: string, file: string) => {
+  const name = /^(?:@[^/]+\/)?[^/]+/.exec(specifier)?.[0] ?? specifier;
+  const types = `@types/${name.replace(/^@(.+)\//, '$1__')}`;
+  const inInstall = file.split(path.sep).join('/').split('/node_modules/').pop()!;
+  return [name, types].some(own => inInstall.startsWith(`${own}/`));
+};
+
 const isUnderTarget = (file: string, target: string) =>
   file === target || file.startsWith(target + '.') || file.startsWith(target + path.sep);
 
@@ -208,7 +217,8 @@ export function createTypescriptNavigator(
     const external = resolved.isExternalLibraryImport && !specifier.startsWith('#');
     if (
       (external || isInstalled(file)) &&
-      !aliasTargets(specifier, scope.aliases).some(target => isUnderTarget(file, target))
+      (isInOwnPackage(specifier, file) ||
+        !aliasTargets(specifier, scope.aliases).some(target => isUnderTarget(file, target)))
     ) {
       return null;
     }

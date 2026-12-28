@@ -378,12 +378,47 @@ describe('createTypescriptNavigator: resolve', () => {
     ).toBeNull();
   });
 
-  it('resolves an alias whose target lies in node_modules to that file', () => {
-    const io = createMemoryReader().setFile(f('node_modules/@org/ds/src/index.ts'), '');
-    const scope = { aliases: { '@org/ds': [f('node_modules/@org/ds/src/index.ts')] } };
-    expect(createTypescriptNavigator(io, context()).resolve('@org/ds', f('a.ts'), scope)).toBe(
-      f('node_modules/@org/ds/src/index.ts')
-    );
+  it.each([
+    ['react', 'node_modules/@types/react', 'node_modules/@types/react/index.d.ts'],
+    ['@org/ds', 'node_modules/@types/org__ds', 'node_modules/@types/org__ds/index.d.ts'],
+    ['vue', 'node_modules/vue/dist/vue.d.ts', 'node_modules/vue/dist/vue.d.ts'],
+    ['vue', 'node_modules/vue/dist/esm.js', 'node_modules/vue/dist/esm.js'],
+    ['@org/ds', 'node_modules/@org/ds/src/index.ts', 'node_modules/@org/ds/src/index.ts'],
+    ['@org/ds/button', 'node_modules/@org/ds/src/button', 'node_modules/@org/ds/src/button.ts'],
+    [
+      'vue',
+      'node_modules/.pnpm/vue@3/node_modules/vue',
+      'node_modules/.pnpm/vue@3/node_modules/vue/index.js',
+    ],
+  ])("answers null for %s behind an alias to %s, the package's own file", (name, target, file) => {
+    const io = createMemoryReader().setFile(f(file), '');
+    const scope = { aliases: { [name]: [f(target)] } };
+    expect(createTypescriptNavigator(io, context()).resolve(name, f('a.ts'), scope)).toBeNull();
+  });
+
+  it('answers null for installed packages under an alias into node_modules', () => {
+    const io = createMemoryReader()
+      .setFile(f('node_modules/rxjs/index.js'), '')
+      .setFile(f('node_modules/@org/ds/index.js'), '');
+    const navigator = createTypescriptNavigator(io, context());
+    const scope = { aliases: { '*': [f('node_modules/*')] } };
+    expect(navigator.resolve('rxjs', f('a.ts'), scope)).toBeNull();
+    expect(navigator.resolve('@org/ds', f('a.ts'), scope)).toBeNull();
+  });
+
+  it.each([
+    ['react', 'node_modules/preact/compat', 'node_modules/preact/compat/index.js'],
+    ['@/kit', 'node_modules/kit', 'node_modules/kit/index.js'],
+    ['react', 'node_modules/react-dom/index.js', 'node_modules/react-dom/index.js'],
+    [
+      'react',
+      'node_modules/react/node_modules/dep',
+      'node_modules/react/node_modules/dep/index.js',
+    ],
+  ])('resolves %s behind an alias to %s, another package, to that file', (name, target, file) => {
+    const io = createMemoryReader().setFile(f(file), '');
+    const scope = { aliases: { [name]: [f(target)] } };
+    expect(createTypescriptNavigator(io, context()).resolve(name, f('a.ts'), scope)).toBe(f(file));
   });
 
   it('resolves a bare specifier against the baseUrl of tsConfig', () => {
