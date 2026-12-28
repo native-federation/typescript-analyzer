@@ -40,9 +40,10 @@ dist-tag) and stages the package on npm. The version in `package.json` is not ke
 - `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format` and `pnpm test` pass before
   a change is ready. Specs sit beside the code they cover.
 - `node scripts/check-build.mjs` opens the built package and calls it, which no spec does.
-- The `core` job runs the specs of core's `v5-release` on this analyzer: it replaces core's
-  `stand-in-analyzer.ts` with `src/__test-helpers__/core-stand-ins.ts`, so the two export the same
-  names. To run it locally, clone core into `core` and run the commands of that job.
+- `core.yml` runs the specs of core's `v5-release` on this analyzer, on a pull request and daily,
+  since core's own CI does not. It replaces core's `stand-in-analyzer.ts` with
+  `src/__test-helpers__/core-stand-ins.ts`, so the two export the same names. To run it locally,
+  clone core into `core` and run the commands of that workflow.
 - The goldens in `src/__test-helpers__/goldens` are input, not snapshots: edit them by hand.
 - CI repeats the typecheck and the suite on the lowest TypeScript of the range. To do so locally, run
   the commands of that step in `verify.yml`, then

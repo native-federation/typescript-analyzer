@@ -68,34 +68,6 @@ jobs:
           node scripts/check-build.mjs
           node node_modules/vitest/vitest.mjs run
 
-  # Core's own specs, with this analyzer in place of their stand-in.
-  core:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: native-federation/native-federation-core
-          ref: v5-release
-          path: core
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '26.x'
-      - name: Setup PNPM
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-      - name: Dependencies OK
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm --dir core install --frozen-lockfile
-
-      - name: Core's specs OK on this analyzer
-        run: |
-          STAND_INS=core/src/lib/config/__test-helpers__/stand-in-analyzer.ts
-          test -f $STAND_INS
-          echo "export * from '../../../../../src/__test-helpers__/core-stand-ins.js';" > $STAND_INS
-          pnpm --dir core test
-
   # Only the build and the specs that use a real disk or Windows paths.
   windows:
     runs-on: windows-latest
