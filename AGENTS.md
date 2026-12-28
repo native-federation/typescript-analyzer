@@ -10,8 +10,8 @@ its provider, built on the TypeScript compiler. ES modules only, Node 22 and new
 - `src/tsconfig.ts`, `src/host.ts` - Reading a tsconfig, and the compiler host both halves use
 - `src/file-reader.ts` - The disk, behind a port; specs use `__test-helpers__/memory-reader.ts`
 
-What a provider must answer is in core's `src/lib/domain/core/providers.contract.ts`. Until core drops
-its own copy of this code (`src/lib/typescript` there), a fix goes in both.
+What a provider must answer is in core's `src/lib/domain/core/providers.contract.ts`. Core and
+this package know each other only by it.
 
 ## Rules
 
@@ -39,6 +39,9 @@ dist-tag) and stages the package on npm. The version in `package.json` is not ke
 - `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm knip`, `pnpm format` and `pnpm test` pass before
   a change is ready. Specs sit beside the code they cover.
 - `node scripts/check-build.mjs` opens the built package and calls it, which no spec does.
+- The `core` job runs the specs of core's `v5-release` on this provider: it replaces core's
+  `stand-in-providers.ts` with `src/__test-helpers__/core-stand-ins.ts`, so the two export the same
+  names. To run it locally, clone core into `core` and run the commands of that job.
 - The goldens in `src/__test-helpers__/goldens` are input, not snapshots: edit them by hand.
 - CI repeats the typecheck and the suite on the lowest TypeScript of the range. To do so locally, run
   the commands of that step in `verify.yml`, then
