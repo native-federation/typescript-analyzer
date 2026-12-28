@@ -112,7 +112,7 @@ function readExports(checker: ts.TypeChecker, module: ts.Symbol): ModuleExports 
   const targets = declarations
     .filter(ts.isExportDeclaration)
     .map(star => star.moduleSpecifier && checker.getSymbolAtLocation(star.moduleSpecifier));
-  const stars = targets.filter(target => target !== undefined).filter(t => !listsNoNames(t));
+  const stars = targets.flatMap(target => (!target || listsNoNames(target) ? [] : [target]));
   return { own, stars, unlisted: stars.length < targets.length };
 }
 
@@ -173,7 +173,7 @@ function surfaceOf(
   for (const [name, bindings] of everywhere) {
     // The search is only for a name with several: once per name, it is slow in a wide barrel.
     const candidates = bindings.size > 1 ? candidatesFor(name, root, reached) : bindings;
-    const values = [...candidates].filter(binding => binding !== null);
+    const values = [...candidates].flatMap(binding => binding ?? []);
     // Exported as neither.
     if (values.filter(binding => !isUnresolved(binding)).length > 1) continue;
     // TypeScript lets a type hide the value of a star, and two unresolved imports may be one binding:
