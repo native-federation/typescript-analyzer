@@ -46,6 +46,27 @@ describe('createTypescriptNavigator on Windows paths', () => {
     expect(navigator.aliases()).toEqual({ '@a': ['C:\\ws\\a.ts'] });
   });
 
+  it('gives a file imported in another case, and under another drive letter, as on disk', () => {
+    const asked = 'c:\\ws\\libs\\value.ts';
+    const disk = 'C:\\ws\\Libs\\Value.ts';
+    const io = createMemoryReader().setFile(asked, '').setDiskCase(asked, disk);
+    const navigator = createTypescriptNavigator(io, { workspaceRoot: 'C:\\ws' });
+    const scope = { aliases: { '@org/value': [asked] } };
+    expect(navigator.resolve('./libs/value', 'c:\\ws\\a.ts', scope)).toBe(disk);
+    expect(navigator.resolve('@org/value', 'c:\\ws\\a.ts', scope)).toBe(disk);
+  });
+
+  it('gives an alias target in the case of the disk', () => {
+    const tsConfig = 'C:\\ws\\tsconfig.json';
+    const paths = { '@org/*': ['LIBS/*'], '@root/*': ['c:\\*'] };
+    const io = createMemoryReader()
+      .setFile(tsConfig, JSON.stringify({ compilerOptions: { paths } }))
+      .setFile('C:\\ws\\LIBS\\a.ts', '')
+      .setDiskCase('C:\\ws\\LIBS\\a.ts', 'C:\\ws\\libs\\a.ts');
+    const navigator = createTypescriptNavigator(io, { workspaceRoot: 'C:\\ws', tsConfig });
+    expect(navigator.aliases()).toEqual({ '@org/*': ['C:\\ws\\libs\\*'], '@root/*': ['c:\\*'] });
+  });
+
   it('names a tsconfig that does not parse', () => {
     const tsConfig = 'C:\\ws\\tsconfig.json';
     const io = createMemoryReader().setFile(tsConfig, '{ "compilerOptions": ');

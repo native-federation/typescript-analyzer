@@ -39,6 +39,32 @@ describe('createTypescriptAnalysis', () => {
     expect(names(session.exports(f('index.ts'), { complete: false }))).toEqual(['Own']);
   });
 
+  // The built file lists none of these names, or only with some bundlers.
+  it.each([
+    ['CommonJS', './legacy.cjs', { 'legacy.cjs': `exports.x = 'v';` }],
+    [
+      'CommonJS with types',
+      './legacy.cjs',
+      { 'legacy.cjs': `exports.x = 'v';`, 'legacy.d.cts': `export declare const x: string;` },
+    ],
+    [
+      '`export =`',
+      './eq',
+      { 'eq.ts': `const eq = { x: 'v' }; namespace eq { export const y = 1; } export = eq;` },
+    ],
+    ['JSON', './data.json', { 'data.json': `{ "x": "v" }` }],
+  ])('declines `export *` from %s, and leaves its names out', (_, specifier, files) => {
+    const io = createMemoryReader()
+      .setFile(f('index.ts'), `export * from './mid';`)
+      .setFile(f('mid.ts'), `export * from '${specifier}'; export class Own {}`);
+    for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
+    const session = sessionOf(io, ['index.ts']);
+    for (const file of ['index.ts', 'mid.ts']) {
+      expect(session.exports(f(file), { complete: true })).toBeNull();
+      expect(names(session.exports(f(file), { complete: false }))).toEqual(['Own']);
+    }
+  });
+
   it('declines a file it cannot parse, whose later exports are silently dropped', () => {
     const io = createMemoryReader().setFile(
       f('broken.ts'),
@@ -212,6 +238,127 @@ describe('a partial surface: the names a file exports', () => {
       .setFile(f('a.ts'), `export class Dup {} export class OnlyA {}`)
       .setFile(f('b.ts'), `export class Dup {} export class OnlyB {}`);
     expect(exportNames(io, f('index.ts'))).toEqual(['OnlyA', 'OnlyB']);
+  });
+
+  // The compiled file has no type, so it does export the value, while TypeScript says it does not.
+  it.each([
+    ['its own type', `export * from './vals'; export type K = 1;`],
+    [
+      'a type it imports',
+      `import type { K } from './types'; export type { K }; export * from './vals';`,
+    ],
+    ['the type of another star', `export * from './types'; export * from './vals';`],
+    ['the type of a later star', `export * from './vals'; export * from './types';`],
+    ['a type in a file it stars', `export * from './nested';`],
+  ])('cannot list every export where %s hides the value of a star', (_, text) => {
+    const io = createMemoryReader()
+      .setFile(f('index.ts'), text)
+      .setFile(f('nested.ts'), `export * from './vals'; export type K = 1;`)
+      .setFile(f('types.ts'), `export type K = 1;`)
+      .setFile(f('vals.ts'), `export const K = 'k'; export const v = 1;`);
+    const session = sessionOf(io, ['index.ts']);
+    expect(session.exports(f('index.ts'), { complete: true })).toBeNull();
+    expect(names(session.exports(f('index.ts'), { complete: false }))).toEqual(['v']);
+  });
+
+  it.each([
+    [
+      'a value hides the value of a star, or a type hides a type',
+      `export * from './a'; export const K = 1; export type T = 1;`,
+      ['K', 'a'],
+    ],
+    [
+      'only the defaults of two stars differ',
+      `export * from './a'; export * from './b';`,
+      ['K', 'a', 'b'],
+    ],
+    [
+      'its default is a type, and that of a star a value',
+      `export * from './a'; export default interface D {}`,
+      ['K', 'a'],
+    ],
+  ])('lists every export where %s', (_, text, expected) => {
+    const io = createMemoryReader()
+      .setFile(f('index.ts'), text)
+      .setFile(
+        f('a.ts'),
+        `export const K = 2; export type T = 2; export const a = 1; export default class {}`
+      )
+      .setFile(f('b.ts'), `export const b = 1; export default interface D {}`);
+    const surface = sessionOf(io, ['index.ts']).exports(f('index.ts'), { complete: true });
+    expect(names(surface)?.sort()).toEqual(expected);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    [
+      'of two stars',
+      {
+        'index.ts': `export * from './types'; export * from './vals'; export { K } from './vals';`,
+      },
+    ],
+    ['in a file it stars', { 'index.ts': `export * from './nested'; export { K } from './vals';` }],
+    [
+      'two stars down',
+      {
+        'index.ts': `export * from './mid'; export { K } from './vals';`,
+        'mid.ts': `export * from './nested';`,
+      },
+    ],
+    [
+      'where the file between settles it',
+      {
+        'index.ts': `export * from './mid';`,
+        'mid.ts': `export * from './nested'; export { K } from './vals';`,
+      },
+    ],
+  ])('lists every export where a value of its own settles a clash %s', (_, files) => {
+    const io = createMemoryReader()
+      .setFile(f('nested.ts'), `export * from './vals'; export type K = 1;`)
+      .setFile(f('types.ts'), `export type K = 1;`)
+      .setFile(f('vals.ts'), `export const K = 'k'; export const v = 1;`);
+    for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
+    const session = sessionOf(io, ['index.ts']);
+    const surface = session.exports(f('index.ts'), { complete: true });
+    expect(names(surface)?.sort()).toEqual(['K', 'v']);
+    expect(surface!.get('K')).toBe(session.exports(f('vals.ts'), { complete: true })!.get('K'));
+  });
+
+  // mid.ts settles K for itself only: through `nested` the barrel still has the clash.
+  it('cannot list every export where only one of two paths to a clash settles it', () => {
+    const io = createMemoryReader()
+      .setFile(f('index.ts'), `export * from './mid'; export * from './nested';`)
+      .setFile(f('mid.ts'), `export * from './nested'; export { K } from './vals';`)
+      .setFile(f('nested.ts'), `export * from './vals'; export type K = 1;`)
+      .setFile(f('vals.ts'), `export const K = 'k'; export const v = 1;`);
+    const session = sessionOf(io, ['index.ts']);
+    expect(session.exports(f('index.ts'), { complete: true })).toBeNull();
+    expect(names(session.exports(f('index.ts'), { complete: false }))).toEqual(['v']);
+  });
+
+  it.each([
+    ['before', `export * from './legacy.cjs'; export * from './x';`, ['x']],
+    ['after', `export * from './x'; export * from './legacy.cjs';`, ['x']],
+    ['in a file before', `export * from './mid'; export * from './x';`, ['x']],
+    ['beside it in a nested file', `export * from './both';`, ['x']],
+    [
+      'before two stars that disagree',
+      `export * from './legacy.cjs'; export * from './x'; export * from './y';`,
+      [],
+    ],
+  ])('keeps a name one star lists, with a star of CommonJS %s', (_, text, expected) => {
+    const io = createMemoryReader()
+      .setFile(f('index.ts'), `import './x'; ${text}`)
+      .setFile(f('both.ts'), `export * from './legacy.cjs'; export * from './x';`)
+      .setFile(f('mid.ts'), `export * from './legacy.cjs';`)
+      .setFile(f('x.ts'), `export { x } from './legacy.cjs';`)
+      .setFile(f('y.ts'), `export const x = 2;`)
+      .setFile(f('legacy.cjs'), `exports.x = 'v'; exports.hidden = 1;`);
+    const session = sessionOf(io, ['index.ts']);
+    expect(session.exports(f('index.ts'), { complete: true })).toBeNull();
+    const surface = session.exports(f('index.ts'), { complete: false })!;
+    expect(names(surface)).toEqual(expected);
+    const own = session.exports(f('x.ts'), { complete: true })!.get('x');
+    for (const name of expected) expect(surface.get(name)).toBe(own);
   });
 
   // The same file arriving through two branches is not a disagreement.

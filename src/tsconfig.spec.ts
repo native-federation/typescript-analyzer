@@ -226,6 +226,44 @@ describe('readAliases', () => {
       expect(readAliases(io, TSCONFIG)).toEqual({ '@app/*': [path.join(ROOT, 'src/*')] });
     });
 
+    // Core compares the targets with the files `resolve` answers, by case.
+    it('spells a target as on disk, as far as it exists', () => {
+      const io = writeTsConfig({
+        '@file': ['LIBS/a/INDEX.ts'],
+        '@no-extension': ['LIBS/a/INDEX'],
+        '@folder': ['LIBS/a'],
+        '@star/*': ['LIBS/*'],
+        '@star-in-name/*': ['LIBS/a-*/INDEX.ts'],
+        '@star-in-missing/*': ['LIBS/none/*'],
+        '@missing': ['LIBS/none.ts', './LIBS/a'],
+        '@link/*': ['Linked/*'],
+      })
+        .setFile(path.join(ROOT, 'LIBS/a/INDEX.ts'), '')
+        .setDiskCase(path.join(ROOT, 'LIBS/a/INDEX.ts'), path.join(ROOT, 'libs/a/index.ts'))
+        .setSymlink(path.join(ROOT, 'Linked'), path.join(ROOT, 'LIBS/a'));
+      const at = (...files: string[]) => files.map(file => path.join(ROOT, file));
+      expect(readAliases(io, TSCONFIG)).toEqual({
+        '@file': at('libs/a/index.ts'),
+        '@no-extension': at('libs/a/index'),
+        '@folder': at('libs/a'),
+        '@star/*': at('libs/*'),
+        '@star-in-name/*': at('libs/a-*/INDEX.ts'),
+        '@star-in-missing/*': at('LIBS/none/*'),
+        '@missing': at('LIBS/none.ts', 'libs/a'),
+        '@link/*': at('Linked/*'),
+      });
+    });
+
+    it('spells a target as on disk that comes through `extends`', () => {
+      const compilerOptions = { baseUrl: '..', paths: { '@a': ['LIBS/a.ts'] } };
+      const io = createMemoryReader()
+        .setFile(path.join(ROOT, 'config/base.json'), JSON.stringify({ compilerOptions }))
+        .setFile(TSCONFIG, JSON.stringify({ extends: './config/base.json' }))
+        .setFile(path.join(ROOT, 'LIBS/a.ts'), '')
+        .setDiskCase(path.join(ROOT, 'LIBS/a.ts'), path.join(ROOT, 'libs/a.ts'));
+      expect(readAliases(io, TSCONFIG)).toEqual({ '@a': [path.join(ROOT, 'libs/a.ts')] });
+    });
+
     // TypeScript 5.5 expands `${configDir}` to an absolute path while parsing; older versions
     // read it as a relative folder name.
     it.skipIf(/^5\.[0-4]$/.test(ts.versionMajorMinor))(

@@ -9,7 +9,7 @@ import type {
   ResolveScope,
 } from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
-import { BASE_OPTIONS, compilerHost, readOrUndefined } from './host.js';
+import { BASE_OPTIONS, compilerHost, inDiskCase, readOrUndefined } from './host.js';
 import { readAliases, readCompilerOptions, resolveTsConfig } from './tsconfig.js';
 
 const ASSET =
@@ -204,7 +204,7 @@ export function createTypescriptNavigator(
   const resolve = (specifier: string, fromFile: string, scope: ResolveScope): string | null => {
     if (!isNonRelative(specifier)) {
       const resolved = lookUp(specifier, fromFile, BASE_OPTIONS, scope);
-      return resolved ? path.normalize(resolved.resolvedFileName) : null;
+      return resolved ? inDiskCase(io, path.normalize(resolved.resolvedFileName)) : null;
     }
     // No app tsconfig compiles an installed file, so its bare imports resolve as a package's.
     const base = isInstalled(fromFile) ? BASE_OPTIONS : bareOptions;
@@ -222,7 +222,7 @@ export function createTypescriptNavigator(
     ) {
       return null;
     }
-    return file;
+    return inDiskCase(io, file);
   };
 
   const imports = (file: string, scope: ResolveScope): readonly ImportEdge[] => {

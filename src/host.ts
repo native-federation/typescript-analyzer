@@ -25,6 +25,12 @@ export function readOrUndefined(io: FileReader, file: string): string | undefine
   }
 }
 
+/** Corrects case only: a path through a link keeps the link's name. */
+export function inDiskCase(io: FileReader, file: string): string {
+  const onDisk = io.realpathNative(file);
+  return onDisk.toLowerCase() === file.toLowerCase() ? onDisk : file;
+}
+
 export type ParseFile = (file: string, text: string) => ts.SourceFile;
 
 const isTypeStar = (statement: ts.Statement) =>

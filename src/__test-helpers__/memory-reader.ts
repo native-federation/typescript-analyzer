@@ -4,7 +4,7 @@ import type { FileReader } from '../file-reader.js';
 export interface MemoryReader extends FileReader {
   setFile(file: string, text: string): MemoryReader;
   setSymlink(link: string, target: string): MemoryReader;
-  /** The spelling on disk of a file asked for in another case. */
+  /** The spelling on disk of a file asked for in another case, and so of the folders it is in. */
   setDiskCase(file: string, spelling: string): MemoryReader;
   remove(file: string): void;
 }
@@ -25,6 +25,19 @@ export function createMemoryReader(): MemoryReader {
     return key;
   };
   const deref = (p: string) => realKey(toKey(p));
+  const onDisk = (key: string): string => {
+    const parts = key.split('/');
+    let [shared, spelled] = [0, parts];
+    for (const [asked, spelling] of diskCase) {
+      const askedParts = asked.split('/');
+      const differs = parts.findIndex((part, i) => part !== askedParts[i]);
+      const same = differs < 0 ? parts.length : differs;
+      if (same <= shared) continue;
+      shared = same;
+      spelled = [...spelling.split(/[\\/]/).slice(0, same), ...parts.slice(same)];
+    }
+    return path.normalize(spelled.join('/'));
+  };
 
   const reader: MemoryReader = {
     setFile(file, text) {
@@ -59,7 +72,10 @@ export function createMemoryReader(): MemoryReader {
       return [...new Set(inside.map(key => path.posix.basename(key)))];
     },
     realpath: deref,
-    realpathNative: file => diskCase.get(toKey(file)) ?? deref(file),
+    realpathNative: file => {
+      const key = deref(file);
+      return files.has(key) || dirs.has(key) ? onDisk(key) : file;
+    },
   };
   return reader;
 }

@@ -236,10 +236,7 @@
         "reaches": true
       },
       "re.ts": {
-        "complete": {
-          "Own": "b1",
-          "helper": "b2"
-        },
+        "complete": null,
         "imports": [
           {
             "file": "legacy.js",
@@ -248,8 +245,7 @@
           }
         ],
         "partial": {
-          "Own": "b1",
-          "helper": "b2"
+          "Own": "b1"
         },
         "reaches": true
       }
@@ -904,11 +900,7 @@
         "reaches": true
       },
       "index.ts": {
-        "complete": {
-          "E1": "b4",
-          "G": "b5",
-          "export=": "b4"
-        },
+        "complete": null,
         "imports": [
           {
             "file": "eq1.ts",
@@ -928,8 +920,7 @@
         ],
         "partial": {
           "E1": "b4",
-          "G": "b5",
-          "export=": "b4"
+          "G": "b5"
         },
         "reaches": true
       }

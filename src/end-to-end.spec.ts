@@ -245,6 +245,49 @@ it('reads through no alias without a tsConfig, and fails on one that does not ex
   expect(await sharedWith('without', typescriptAnalyzer())).toEqual(['ui']);
 });
 
+// Core compares these paths with those of the mappings by case. This asks the analyzer itself, since
+// a bundler may treat the case of an import in its own way.
+it('spells a file imported in another case as on disk', async ({ skip }) => {
+  const { root } = createWorkspace(FILES);
+  skip(!fs.existsSync(path.join(root, 'LIBS')), 'the disk tells cases apart');
+  const analyzer = await typescriptAnalyzer()({ workspaceRoot: root });
+  const app = path.join(root, 'src/app.tsx');
+  const value = path.join(root, 'libs/a/value.ts');
+  const scope = { aliases: { '@org/*': [path.join(root, 'LIBS/*')] } };
+  expect(analyzer.resolve('../Libs/A/Value', app, scope)).toBe(value);
+  expect(analyzer.resolve('@org/A/value', app, scope)).toBe(value);
+});
+
+it('shares the mappings a tsconfig spells in another case than the disk', async ({ skip }) => {
+  const { root, build, published } = createWorkspace({
+    ...FILES,
+    'tsconfig.base.json': JSON.stringify({
+      compilerOptions: {
+        paths: { '@org/a': ['LIBS/A/Index.ts'], '@org/b': ['Libs/B/Index'], '@deep/*': ['LIBS/*'] },
+      },
+    }),
+    'src/app.tsx': `import { hidden } from '../libs/a';\nimport { b } from '@org/b';\nimport { c } from '@deep/c';\nexport const App = [hidden, b, c];`,
+    'libs/c/index.ts': `export const c = 'c';`,
+  });
+  skip(!fs.existsSync(path.join(root, 'LIBS')), 'the disk tells cases apart');
+
+  const { files, entries } = published(await build('dist'), 'dist');
+  expect(Object.keys(entries).sort()).toEqual(['@deep/c', '@org/a', '@org/b', 'from-hidden']);
+  // The app and b import a by path.
+  expect(files[entries['@org/b']!]).toContain('from "@org/a"');
+});
+
+it("keeps a link's name in the path of a file behind it", async () => {
+  const { root } = createWorkspace(FILES);
+  fs.symlinkSync(path.join(root, 'libs'), path.join(root, 'linked'), 'junction');
+  const analyzer = await typescriptAnalyzer()({ workspaceRoot: root });
+  const app = path.join(root, 'src/app.tsx');
+  const scope = { aliases: { '@org/*': [path.join(root, 'linked/*')] } };
+  const value = path.join(root, 'linked/a/value.ts');
+  expect(analyzer.resolve('../linked/a/value', app, scope)).toBe(value);
+  expect(analyzer.resolve('@org/a/value', app, scope)).toBe(value);
+});
+
 it('fails a build that passes the analyzer uncalled', async () => {
   const { build } = createWorkspace(FILES);
   // @ts-expect-error it takes the options, and returns what core calls
@@ -266,6 +309,23 @@ it('bundles a file the barrel only reaches through `export type *`', async () =>
   const { files, entries } = published(await build('dist'), 'dist');
   const b = files[entries['@org/b']!];
   expect(b).toContain('"store"');
+  expect(b).not.toContain('@org/a');
+});
+
+// A bundler lists no names for such a star, so a's built barrel has no `x`.
+it('bundles a file whose names reach the barrel only through `export *` of a CommonJS file', async () => {
+  const { build, published } = createWorkspace({
+    ...FILES,
+    'src/app.tsx': `import '@org/a';\nimport { b } from '@org/b';\nexport const App = b;`,
+    'libs/a/index.ts': `export * from './mid';`,
+    'libs/a/mid.ts': `export * from './legacy.cjs';`,
+    'libs/a/legacy.cjs': `exports.x = 'legacy';`,
+    'libs/b/index.ts': `import { x } from '../a/mid';\nexport const b = x;`,
+  });
+
+  const { files, entries } = published(await build('dist'), 'dist');
+  const b = files[entries['@org/b']!];
+  expect(b).toContain('legacy');
   expect(b).not.toContain('@org/a');
 });
 

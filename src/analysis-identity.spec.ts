@@ -264,6 +264,14 @@ describe('what the barrel carries of a deep file', () => {
       },
     ],
     [
+      'a name the barrel stars from a CommonJS file',
+      {
+        'index.ts': `import './x'; export * from './legacy.cjs';`,
+        'x.ts': `export { x } from './legacy.cjs';`,
+        'legacy.cjs': `exports.x = 'v';`,
+      },
+    ],
+    [
       'two stars publishing one package name',
       {
         'index.ts': `import './x'; export { A } from './a'; export { B } from './b';`,
