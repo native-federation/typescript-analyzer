@@ -41,7 +41,8 @@ export default [
       'no-restricted-syntax': [
         'error',
         {
-          selector: 'ImportExpression[source.value=/^@softarc.native-federation/]',
+          selector:
+            'ImportExpression:matches([source.value=/^@softarc.native-federation/], [source.type!="Literal"])',
           message: CORE_FOR_TYPES_ONLY,
         },
       ],
