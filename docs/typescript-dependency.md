@@ -12,7 +12,7 @@
   well as on the version the lockfile pins. Raising the floor is a deliberate change to the range.
 - It is imported as `import ts from 'typescript'`, never `* as ts`: below 5.5 Node finds no named
   exports in it. The suite imports CommonJS packages as Node does, so the floor run catches this.
-- Core is a peer dependency, imported for its types only. The provider reads the disk with a reader
+- Core is a peer dependency, imported for its types only. The analyzer reads the disk with a reader
   of its own (`src/file-reader.ts`).
 
 **How it reads**
@@ -28,7 +28,7 @@
 
 ## Why
 
-- The provider reads tsconfig files, lists imports and reads exports with TypeScript's API, the way the
+- The analyzer reads tsconfig files, lists imports and reads exports with TypeScript's API, the way the
   compiler does. Only an installed plain JavaScript file is read with `es-module-lexer`, which is
   much faster than a parse, unless the lexer could miss an import in it.
 - Workspaces already have their own TypeScript, often pinned by their framework. This package must
@@ -43,7 +43,7 @@
   installing a second copy, which would block workspaces on another TypeScript version.
 - Passing the last program as `oldProgram`: with every file unchanged, TypeScript keeps the old
   module resolutions unless the host reports them invalid, which needs a file watcher, and the
-  provider has none. A file added beside a directory index would go unseen.
+  analyzer has none. A file added beside a directory index would go unseen.
 
 ## Limits
 

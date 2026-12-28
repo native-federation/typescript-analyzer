@@ -2,7 +2,7 @@ import ts from 'typescript';
 import type {
   AnalysisSession,
   BindingId,
-  ModuleAnalysis,
+  ModuleAnalyzer,
   Resolve,
 } from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
@@ -247,7 +247,7 @@ function createTypescriptSession(
 export function createTypescriptAnalysis(
   io: FileReader,
   parse: ParseFile = parseFresh
-): ModuleAnalysis {
+): Pick<ModuleAnalyzer, 'session'> {
   const parsed: ParsedFiles = { last: new Map() };
   return {
     session: (roots, resolve) => createTypescriptSession(io, roots, resolve, parsed, parse),

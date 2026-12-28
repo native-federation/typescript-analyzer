@@ -7,10 +7,10 @@ vi.mock('typescript', () => {
 });
 
 it('loads TypeScript when core opens it, not on import or for the options', async () => {
-  const { typescriptProvider } = await import('./index.js');
-  const provider = typescriptProvider({ tsConfig: 'tsconfig.json' });
+  const { typescriptAnalyzer } = await import('./index.js');
+  const analyzer = typescriptAnalyzer({ tsConfig: 'tsconfig.json' });
   expect(loaded.typescript).toBe(false);
 
-  await expect(provider({ workspaceRoot: '/' })).rejects.toThrow();
+  await expect(analyzer({ workspaceRoot: '/' })).rejects.toThrow();
   expect(loaded.typescript).toBe(true);
 });

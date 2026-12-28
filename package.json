@@ -1,15 +1,15 @@
 {
-  "name": "@softarc/native-federation-typescript",
+  "name": "@softarc/native-federation-typescript-analyzer",
   "version": "0.0.0",
-  "description": "The TypeScript provider for Native Federation: reads imports, exports and tsconfig aliases with the TypeScript compiler.",
+  "description": "The TypeScript analyzer for Native Federation: reads imports, exports and tsconfig aliases with the TypeScript compiler.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://native-federation.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/native-federation/typescript-provider.git"
+    "url": "git+https://github.com/native-federation/typescript-analyzer.git"
   },
-  "bugs": "https://github.com/native-federation/typescript-provider/issues",
+  "bugs": "https://github.com/native-federation/typescript-analyzer/issues",
   "engines": {
     "node": ">=22"
   },

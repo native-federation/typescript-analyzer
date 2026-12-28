@@ -1,6 +1,6 @@
-// Goldens of ModuleNavigator and ModuleAnalysis: what each answers over a curated set of fixture
+// Goldens of the members of ModuleAnalyzer: what each answers over a curated set of fixture
 // trees, as canonical JSON with posix paths relative to the fixture root. The
-// providers are checked against these files, read as input; a change to one is edited by hand.
+// analyzers are checked against these files, read as input; a change to one is edited by hand.
 //
 // A binding id is opaque: equal means the same binding, and only within one session. The golden
 // shows ids as per-fixture ordinals (b1, b2, ...) numbered in file, surface and name order, so it
@@ -20,19 +20,23 @@ import type {
   AnalysisSession,
   BindingId,
   ImportEdge,
-  ModuleNavigator,
+  ModuleAnalyzer,
   ResolveScope,
 } from '@softarc/native-federation/internal';
 import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
 
-// Input, not a snapshot: the providers are held to the 4.x answers, and `-u` never rewrites them.
+// Input, not a snapshot: the analyzers are held to the 4.x answers, and `-u` never rewrites them.
 const readGolden = (name: string): unknown =>
   JSON.parse(
     fs.readFileSync(fileURLToPath(new URL(`${GOLDENS}/${name}`, import.meta.url)), 'utf-8')
   );
 
 // The files core's walk visits: value edges only.
-function reachable(navigator: ModuleNavigator, roots: string[], scope: ResolveScope): Set<string> {
+function reachable(
+  navigator: Pick<ModuleAnalyzer, 'imports'>,
+  roots: string[],
+  scope: ResolveScope
+): Set<string> {
   const reached = new Set(roots);
   // A Set visits what is added while it is iterated.
   for (const file of reached) {
@@ -576,7 +580,7 @@ describe('analysis golden', () => {
   // surface that the entry's surface binds to the same binding. Pairs that share no name are left
   // out.
   //
-  // `open` starts a session on the fixture's one provider instance, `answers` asks it everything.
+  // `open` starts a session on the fixture's one analyzer instance, `answers` asks it everything.
   function fixtureOf({ files, roots, aliases = {} }: Fixture) {
     const io = createMemoryReader();
     for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
@@ -663,8 +667,8 @@ describe('analysis golden', () => {
     expect(JSON.parse(canonical(golden))).toEqual(readGolden('analysis.json'));
   });
 
-  // One provider instance shares its parsed files across sessions, and two can be alive at once
-  // (two resolvers over one provider). The first session builds its program on one question, the
+  // One analyzer instance shares its parsed files across sessions, and two can be alive at once
+  // (two resolvers over one analyzer). The first session builds its program on one question, the
   // second builds its own on the files the first parsed and bound and answers everything, then the
   // first answers the rest: both must give the golden answers.
   it.each(Object.entries(FIXTURES))(

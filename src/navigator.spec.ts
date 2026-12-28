@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
-import { typescriptProvider } from './index.js';
+import { typescriptAnalyzer } from './index.js';
 import { createMemoryReader, type MemoryReader } from './__test-helpers__/memory-reader.js';
 import type { ImportEdge } from '@softarc/native-federation/internal';
 
@@ -453,7 +453,7 @@ describe('createTypescriptNavigator: resolve', () => {
     );
   });
 
-  // Core follows it to the script, for every provider alike.
+  // Core follows it to the script, for every analyzer alike.
   it.each([
     ['./lib', 'lib.js', 'lib.d.ts'],
     ['./lib.js', 'lib.js', 'lib.d.ts'],
@@ -490,10 +490,10 @@ describe('createTypescriptNavigator: resolve', () => {
   });
 });
 
-describe('typescriptProvider', () => {
+describe('typescriptAnalyzer', () => {
   it('rejects when the tsConfig does not exist', async () => {
-    const provider = typescriptProvider({ tsConfig: 'no-such-dir/tsconfig.json' });
-    await expect(provider({ workspaceRoot: ROOT })).rejects.toThrow(
+    const analyzer = typescriptAnalyzer({ tsConfig: 'no-such-dir/tsconfig.json' });
+    await expect(analyzer({ workspaceRoot: ROOT })).rejects.toThrow(
       `The tsconfig 'no-such-dir/tsconfig.json' resolves to ${f('no-such-dir/tsconfig.json')}`
     );
   });

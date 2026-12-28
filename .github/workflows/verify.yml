@@ -68,7 +68,7 @@ jobs:
           node scripts/check-build.mjs
           node node_modules/vitest/vitest.mjs run
 
-  # Core's own specs, with this provider in place of their stand-in.
+  # Core's own specs, with this analyzer in place of their stand-in.
   core:
     runs-on: ubuntu-latest
     steps:
@@ -89,9 +89,9 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --dir core install --frozen-lockfile
 
-      - name: Core's specs OK on this provider
+      - name: Core's specs OK on this analyzer
         run: |
-          STAND_INS=core/src/lib/config/__test-helpers__/stand-in-providers.ts
+          STAND_INS=core/src/lib/config/__test-helpers__/stand-in-analyzer.ts
           test -f $STAND_INS
           echo "export * from '../../../../../src/__test-helpers__/core-stand-ins.js';" > $STAND_INS
           pnpm --dir core test

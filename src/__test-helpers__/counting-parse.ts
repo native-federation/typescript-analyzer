@@ -1,6 +1,6 @@
 import { type ParseFile, parseFresh } from '../host.js';
 
-// A parse for createTypescriptAnalysis that counts, per file, the parses the provider could not
+// A parse for createTypescriptAnalysis that counts, per file, the parses the analyzer could not
 // serve from its last program.
 export function countingParse(): {
   parse: ParseFile;

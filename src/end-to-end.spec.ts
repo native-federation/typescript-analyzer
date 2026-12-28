@@ -1,4 +1,4 @@
-// The provider through core's public API and a real build, for what no stand-in can show: core reads
+// The analyzer through core's public API and a real build, for what no stand-in can show: core reads
 // the aliases, the walk and the rewrites from the compiler, on a first build and on a save.
 import * as fs from 'fs';
 import { createRequire } from 'module';
@@ -17,7 +17,7 @@ import {
 } from '@softarc/native-federation';
 import { matchesName } from '@softarc/native-federation/internal';
 import { writeWorkspace } from './__test-helpers__/workspace.js';
-import { typescriptProvider } from './index.js';
+import { typescriptAnalyzer } from './index.js';
 
 const CORE_CONFIG = createRequire(import.meta.url).resolve('@softarc/native-federation/config');
 
@@ -166,7 +166,7 @@ function createWorkspace(files: Record<string, string>, adapterOptions: AdapterO
 
   const build = async (
     outputPath: string,
-    provider: NFAdapterOptions['provider'] = typescriptProvider({ tsConfig: 'tsconfig.json' })
+    analyzer: NFAdapterOptions['analyzer'] = typescriptAnalyzer({ tsConfig: 'tsconfig.json' })
   ) => {
     const fb = await federationBuilder.init({
       options: {
@@ -174,7 +174,7 @@ function createWorkspace(files: Record<string, string>, adapterOptions: AdapterO
         outputPath,
         federationConfig: 'federation.config.mjs',
         cacheRoot: `.cache/${outputPath}`,
-        provider,
+        analyzer,
       },
       adapter: createAdapter(root, adapterOptions),
     });
@@ -234,22 +234,22 @@ it('reads through no alias without a tsConfig, and fails on one that does not ex
     'src/app.tsx': `export const App = () => [import('@org/a'), import('ui')];`,
     'libs/a/index.ts': `import 'from-hidden';`,
   });
-  const sharedWith = async (outputPath: string, provider: NFAdapterOptions['provider']) =>
-    Object.keys(published(await build(outputPath, provider), outputPath).entries).sort();
+  const sharedWith = async (outputPath: string, analyzer: NFAdapterOptions['analyzer']) =>
+    Object.keys(published(await build(outputPath, analyzer), outputPath).entries).sort();
 
   const tsConfig = 'tsconfig.json';
-  expect(await sharedWith('with', typescriptProvider({ tsConfig }))).toEqual(['from-hidden', 'ui']);
-  await expect(build('missing', typescriptProvider({ tsConfig: 'no.json' }))).rejects.toThrow(
+  expect(await sharedWith('with', typescriptAnalyzer({ tsConfig }))).toEqual(['from-hidden', 'ui']);
+  await expect(build('missing', typescriptAnalyzer({ tsConfig: 'no.json' }))).rejects.toThrow(
     /The tsconfig 'no\.json' resolves to .*, which does not exist\. A relative tsConfig/
   );
-  expect(await sharedWith('without', typescriptProvider())).toEqual(['ui']);
+  expect(await sharedWith('without', typescriptAnalyzer())).toEqual(['ui']);
 });
 
-it('fails a build that passes the provider uncalled', async () => {
+it('fails a build that passes the analyzer uncalled', async () => {
   const { build } = createWorkspace(FILES);
   // @ts-expect-error it takes the options, and returns what core calls
-  await expect(build('dist', typescriptProvider)).rejects.toThrow(
-    'provider.aliases is not a function'
+  await expect(build('dist', typescriptAnalyzer)).rejects.toThrow(
+    'analyzer.aliases is not a function'
   );
 });
 
@@ -306,7 +306,7 @@ it.each([
   expect([...fb.inputs].sort()).toEqual([...fresh.inputs].sort());
 });
 
-// The provider answers with the declaration file, and core follows it to the script.
+// The analyzer answers with the declaration file, and core follows it to the script.
 it('shares what the script of a built library imports, not what its types do', async () => {
   const { build, published } = createWorkspace({
     ...FILES,

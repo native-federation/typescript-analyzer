@@ -3,9 +3,9 @@ import { parse } from 'es-module-lexer/minimal';
 import ts from 'typescript';
 import type {
   AliasMap,
+  AnalyzerOptions,
   ImportEdge,
-  ModuleNavigator,
-  ProviderOptions,
+  ModuleAnalyzer,
   ResolveScope,
 } from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
@@ -150,8 +150,8 @@ function tryLexSpecifiers(io: FileReader, text: string, file: string): string[] 
 
 export function createTypescriptNavigator(
   io: FileReader,
-  { workspaceRoot, tsConfig }: ProviderOptions & { tsConfig?: string }
-): ModuleNavigator {
+  { workspaceRoot, tsConfig }: AnalyzerOptions & { tsConfig?: string }
+): Omit<ModuleAnalyzer, 'session'> {
   const buildConfig = tsConfig && resolveTsConfig(io, workspaceRoot, tsConfig);
   const compilerOptions = buildConfig ? readCompilerOptions(io, buildConfig) : {};
   const injected = injectedImports(compilerOptions);

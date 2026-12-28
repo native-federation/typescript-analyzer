@@ -1,12 +1,8 @@
-import type {
-  ModuleAnalysis,
-  ModuleNavigator,
-  ProviderOptions,
-} from '@softarc/native-federation/internal';
+import type { AnalyzerOptions, ModuleAnalyzer } from '@softarc/native-federation/internal';
 import { diskReader } from './file-reader.js';
 
-/** Returns the `provider` for `NFAdapterOptions`; TypeScript loads when core opens it. */
-export function typescriptProvider(
+/** Returns the `analyzer` for `NFAdapterOptions`; TypeScript loads when core opens it. */
+export function typescriptAnalyzer(
   options: {
     /**
      * The tsconfig the build compiles with, against `workspaceRoot`; a missing file fails the build.
@@ -14,7 +10,7 @@ export function typescriptProvider(
      */
     tsConfig?: string;
   } = {}
-): (core: ProviderOptions) => Promise<ModuleNavigator & ModuleAnalysis> {
+): (core: AnalyzerOptions) => Promise<ModuleAnalyzer> {
   return async ({ workspaceRoot }) => {
     const [{ createTypescriptNavigator }, { createTypescriptAnalysis }] = await Promise.all([
       import('./navigator.js'),

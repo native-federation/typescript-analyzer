@@ -251,7 +251,7 @@ describe('a partial surface: the names a file exports', () => {
   });
 });
 
-// One provider instance serves every session the resolver opens, across reset() and across the
+// One analyzer instance serves every session the resolver opens, across reset() and across the
 // further resolvers fb.createMappingImportResolver() makes; a session builds its program on the
 // files the instance's last program parsed and bound, wherever their text is unchanged.
 describe('parsed files shared across sessions', () => {
@@ -268,7 +268,7 @@ describe('parsed files shared across sessions', () => {
   const LIB_ALIASES = { '@lib/b': [f('b/index.ts')] };
   const LIB_ROOTS = ['index.ts', 'mid.ts'];
 
-  // One provider instance whose parses are counted per file, its sessions bound to `aliases`.
+  // One analyzer instance whose parses are counted per file, its sessions bound to `aliases`.
   function countingAnalysis(io: MemoryReader, aliases: AliasMap = {}) {
     const { parse, parsed, total } = countingParse();
     const navigator = createTypescriptNavigator(io, {
@@ -405,7 +405,7 @@ describe('parsed files shared across sessions', () => {
     expect(parsed('index.ts')).toBe(1);
   });
 
-  // Two resolvers over one provider can hold live sessions at once, sharing SourceFiles; harmless
+  // Two resolvers over one analyzer can hold live sessions at once, sharing SourceFiles; harmless
   // while both resolve the same way, which core guarantees. mid.ts is first asked after the second
   // program is built, so the first session reads what that program left on it. Edits: next row.
   it('lets two live sessions share files without disturbing each other', () => {

@@ -1,5 +1,5 @@
 // The workspace the workspace-graph golden was recorded on with sheriff, as path -> content. Specs
-// write it to a temporary folder and read it through the provider on the real disk.
+// write it to a temporary folder and read it through the analyzer on the real disk.
 //
 // - src/main.ts and src/other.ts are the two entries; both reach src/shared.ts, and libs/kit by
 //   type only.
@@ -17,7 +17,7 @@ export function writeWorkspace(files: Record<string, string>): {
   root: string;
   dispose(): void;
 } {
-  // Realpath'd: the provider reports real paths.
+  // Realpath'd: the analyzer reports real paths.
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nf-typescript-')));
   for (const [file, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });

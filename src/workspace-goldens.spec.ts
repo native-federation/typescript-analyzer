@@ -10,7 +10,7 @@ import { SHERIFF_WORKSPACE, writeWorkspace } from './__test-helpers__/workspace.
 import { relativeTo } from './__test-helpers__/goldens.js';
 import { createTypescriptNavigator } from './navigator.js';
 import { diskReader } from './file-reader.js';
-import type { ImportEdge, ModuleNavigator } from '@softarc/native-federation/internal';
+import type { ImportEdge } from '@softarc/native-federation/internal';
 import { fileURLToPath } from 'url';
 
 type Edge = Omit<ImportEdge, 'kind'>;
@@ -24,7 +24,7 @@ const golden = JSON.parse(
 describe('workspace-graph golden', () => {
   let root: string;
   let dispose: () => void;
-  let navigator: ModuleNavigator;
+  let navigator: ReturnType<typeof createTypescriptNavigator>;
 
   beforeAll(() => {
     ({ root, dispose } = writeWorkspace(SHERIFF_WORKSPACE));
