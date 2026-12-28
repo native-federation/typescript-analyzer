@@ -40,7 +40,7 @@ export function createMemoryReader(): MemoryReader {
 
     readText(file) {
       const text = files.get(deref(file));
-      if (text === undefined) throw new Error(`ENOENT: ${file}`);
+      if (text === undefined) throw Object.assign(new Error(`ENOENT: ${file}`), { code: 'ENOENT' });
       return text;
     },
     isFile: file => files.has(deref(file)),

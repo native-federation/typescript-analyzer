@@ -2,15 +2,16 @@
 
 `@softarc/native-federation-typescript` gives
 [core](https://github.com/native-federation/native-federation-core) (`@softarc/native-federation`)
-its two providers, built on the TypeScript compiler. ES modules only, Node 22 and newer, pnpm.
+its provider, built on the TypeScript compiler. ES modules only, Node 22 and newer, pnpm.
 
-- `src/index.ts` - The entry point: `typescriptNavigator` and `typescriptAnalysis`
-- `src/navigator.ts` - Aliases, module resolution and the imports of a file
-- `src/analysis.ts` - The exports of a file, by binding
-- `src/tsconfig.ts`, `src/host.ts` - Reading a tsconfig, and the compiler host both providers use
+- `src/index.ts` - The entry point: `typescriptProvider`
+- `src/navigator.ts` - Its `aliases`, `resolve` and `imports`
+- `src/analysis.ts` - Its `session`: the exports of a file, by binding
+- `src/tsconfig.ts`, `src/host.ts` - Reading a tsconfig, and the compiler host both halves use
 - `src/file-reader.ts` - The disk, behind a port; specs use `__test-helpers__/memory-reader.ts`
 
-What a provider must answer is in core's `src/lib/domain/core/providers.contract.ts`.
+What a provider must answer is in core's `src/lib/domain/core/providers.contract.ts`. Until core drops
+its own copy of this code (`src/lib/typescript` there), a fix goes in both.
 
 ## Rules
 

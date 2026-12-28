@@ -30,8 +30,7 @@ describe('workspace-graph golden', () => {
     ({ root, dispose } = writeWorkspace(SHERIFF_WORKSPACE));
     navigator = createTypescriptNavigator(diskReader, {
       workspaceRoot: root,
-      aliasSource: path.join(root, 'tsconfig.json'),
-      tsConfig: null,
+      tsConfig: path.join(root, 'tsconfig.json'),
     });
   });
 
@@ -41,7 +40,7 @@ describe('workspace-graph golden', () => {
 
   it('reports sheriff’s edges per file, plus require(), asset and directive edges', () => {
     const rel = relativeTo(root);
-    const scope = { aliases: navigator.aliases() };
+    const scope = { aliases: navigator.aliases(path.join(root, 'tsconfig.json')) };
     const missing: string[] = [];
     const extra: string[] = [];
     for (const [file, edges] of Object.entries(golden)) {

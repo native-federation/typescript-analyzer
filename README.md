@@ -12,14 +12,17 @@ Only adapter authors need this package directly. If you use an adapter, look at 
 Install it next to core:
 
 ```bash
-npm i @softarc/native-federation @softarc/native-federation-typescript
+npm i @softarc/native-federation@next @softarc/native-federation-typescript@next
 ```
 
-Pass both providers, uncalled, to `federationBuilder.init`:
+An adapter pins both with `~`, and to the exact version while it uses prereleases: what core and the
+provider expect of each other may change in a minor, and in any prerelease.
+
+Pass the provider, uncalled, to `federationBuilder.init`:
 
 ```ts
 import { federationBuilder } from '@softarc/native-federation';
-import { typescriptAnalysis, typescriptNavigator } from '@softarc/native-federation-typescript';
+import { typescriptProvider } from '@softarc/native-federation-typescript';
 
 const fb = await federationBuilder.init({
   options: {
@@ -27,17 +30,14 @@ const fb = await federationBuilder.init({
     outputPath,
     federationConfig: 'federation.config.mjs',
     tsConfig: 'tsconfig.json',
-    navigator: typescriptNavigator,
-    analysis: typescriptAnalysis,
+    provider: typescriptProvider,
   },
   adapter,
 });
 ```
 
-- `typescriptNavigator` reads the aliases, resolves specifiers and lists what a file imports.
-- `typescriptAnalysis` tells which exports of two files are the same binding.
-
-TypeScript loads when core first calls one of them, not on import.
+It reads the aliases of a tsconfig, resolves specifiers, lists what a file imports, and tells which
+exports of two files are the same binding. TypeScript loads when core opens it, not on import.
 
 ## Versions
 

@@ -1,4 +1,4 @@
-// Both providers through core's public API and a real build, for what no stand-in can show: core reads
+// The provider through core's public API and a real build, for what no stand-in can show: core reads
 // the aliases, the walk and the rewrites from the compiler, on a first build and on a save.
 import * as fs from 'fs';
 import { createRequire } from 'module';
@@ -15,7 +15,7 @@ import {
 } from '@softarc/native-federation';
 import { matchesName } from '@softarc/native-federation/internal';
 import { writeWorkspace } from './__test-helpers__/workspace.js';
-import { typescriptAnalysis, typescriptNavigator } from './index.js';
+import { typescriptProvider } from './index.js';
 
 const CORE_CONFIG = createRequire(import.meta.url).resolve('@softarc/native-federation/config');
 
@@ -170,8 +170,7 @@ function createWorkspace(files: Record<string, string>, adapterOptions: AdapterO
         federationConfig: 'federation.config.mjs',
         tsConfig: 'tsconfig.json',
         cacheRoot: `.cache/${outputPath}`,
-        navigator: typescriptNavigator,
-        analysis: typescriptAnalysis,
+        provider: typescriptProvider,
       },
       adapter: createAdapter(root, adapterOptions),
     });
@@ -260,7 +259,7 @@ it.each([
   expect([...fb.inputs].sort()).toEqual([...fresh.inputs].sort());
 });
 
-// The navigator answers with the declaration file, and core follows it to the script.
+// The provider answers with the declaration file, and core follows it to the script.
 it('shares what the script of a built library imports', async () => {
   const { build, published } = createWorkspace({
     ...FILES,
