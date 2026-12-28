@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
-import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import { createMemoryReader } from './__test-helpers__/memory-reader.js';
+import type { FileReader } from './file-reader.js';
 
 const ROOT = path.resolve('/ws');
 const TSCONFIG = path.join(ROOT, 'tsconfig.json');
 
 // Read through the navigator; `paths` holds each key's first target, as fromTsConfig seeds it.
-function readMappings(io: FileReaderPort, tsConfig: string) {
+function readMappings(io: FileReader, tsConfig: string) {
   const navigator = createTypescriptNavigator(io, {
     workspaceRoot: ROOT,
     aliasSource: tsConfig,
@@ -23,7 +23,7 @@ function readMappings(io: FileReaderPort, tsConfig: string) {
 }
 
 const writeTsConfig = (paths: Record<string, string[]> | undefined) =>
-  createMemoryIo().setFile(
+  createMemoryReader().setFile(
     TSCONFIG,
     JSON.stringify(paths ? { compilerOptions: { paths } } : { compilerOptions: {} })
   );
@@ -34,12 +34,12 @@ describe('the navigator reads the alias file', () => {
   });
 
   it('throws on a tsconfig that is not valid JSONC', () => {
-    const io = createMemoryIo().setFile(TSCONFIG, '{ "compilerOptions": { "paths": ');
+    const io = createMemoryReader().setFile(TSCONFIG, '{ "compilerOptions": { "paths": ');
     expect(() => readMappings(io, TSCONFIG)).toThrow(/Could not parse .*tsconfig\.json/);
   });
 
   it('parses JSONC (comments / trailing commas)', () => {
-    const io = createMemoryIo().setFile(
+    const io = createMemoryReader().setFile(
       TSCONFIG,
       `{
         // a comment
@@ -53,7 +53,7 @@ describe('the navigator reads the alias file', () => {
   // core#149: the compile follows `extends`, so the mapping set has to as well.
   describe('resolves paths the way TypeScript does', () => {
     it('follows extends to a parent tsconfig and resolves against the file defining paths', () => {
-      const io = createMemoryIo()
+      const io = createMemoryReader()
         .setFile(
           path.join(ROOT, 'tsconfig.base.json'),
           JSON.stringify({ compilerOptions: { paths: { '@org/ui': ['libs/ui/index.ts'] } } })
@@ -71,7 +71,7 @@ describe('the navigator reads the alias file', () => {
     });
 
     it('lets a child override the paths it inherits', () => {
-      const io = createMemoryIo()
+      const io = createMemoryReader()
         .setFile(
           path.join(ROOT, 'tsconfig.json'),
           JSON.stringify({ compilerOptions: { paths: { '@org/ui': ['libs/ui/index.ts'] } } })
@@ -89,7 +89,7 @@ describe('the navigator reads the alias file', () => {
     });
 
     it('follows extends into a package', () => {
-      const io = createMemoryIo()
+      const io = createMemoryReader()
         .setFile(path.join(ROOT, 'package.json'), '{}')
         .setFile(
           path.join(ROOT, 'node_modules/@org/tsconfig/package.json'),
@@ -108,7 +108,7 @@ describe('the navigator reads the alias file', () => {
     });
 
     it('resolves targets against baseUrl', () => {
-      const io = createMemoryIo().setFile(
+      const io = createMemoryReader().setFile(
         TSCONFIG,
         JSON.stringify({ compilerOptions: { baseUrl: 'src', paths: { '@a': ['a/index.ts'] } } })
       );
@@ -119,7 +119,7 @@ describe('the navigator reads the alias file', () => {
     // A missing extends target is only a diagnostic to TypeScript; swallowed, the inherited
     // paths would vanish and every remote would bundle its own copy of the workspace libs.
     it('throws when a relative extends target does not exist', () => {
-      const io = createMemoryIo().setFile(
+      const io = createMemoryReader().setFile(
         TSCONFIG,
         JSON.stringify({ extends: './tsconfig.bse.json', compilerOptions: {} })
       );
@@ -129,7 +129,7 @@ describe('the navigator reads the alias file', () => {
     });
 
     it('throws when an extended package is not installed', () => {
-      const io = createMemoryIo()
+      const io = createMemoryReader()
         .setFile(path.join(ROOT, 'package.json'), '{}')
         .setFile(TSCONFIG, JSON.stringify({ extends: '@org/tsconfig/tsconfig.json' }));
       expect(() => readMappings(io, TSCONFIG)).toThrow(
@@ -154,7 +154,7 @@ describe('the navigator reads the alias file', () => {
 
     // TypeScript keeps a non-string target when parsing and reports TS5064 at compile time.
     it('drops a non-string target instead of throwing', () => {
-      const io = createMemoryIo().setFile(
+      const io = createMemoryReader().setFile(
         TSCONFIG,
         JSON.stringify({ compilerOptions: { paths: { '@a': ['a/index.ts', 5, null] } } })
       );
@@ -180,7 +180,7 @@ describe('the navigator reads the alias file', () => {
     it.skipIf(/^5\.[0-4]$/.test(ts.versionMajorMinor))(
       'resolves a ${configDir} target to the folder of the tsconfig that uses it',
       () => {
-        const io = createMemoryIo()
+        const io = createMemoryReader()
           .setFile(
             path.join(ROOT, 'tsconfig.base.json'),
             JSON.stringify({ compilerOptions: { paths: { '@app/*': ['${configDir}/src/*'] } } })
@@ -202,7 +202,7 @@ describe('the navigator reads the alias file', () => {
 
     // TS 6 reports a deprecated baseUrl as an error; that is the compile's to raise, not ours.
     it('does not throw on option diagnostics', () => {
-      const io = createMemoryIo().setFile(
+      const io = createMemoryReader().setFile(
         TSCONFIG,
         JSON.stringify({ compilerOptions: { notAnOption: true, paths: { '@a': ['a/index.ts'] } } })
       );

@@ -4,7 +4,7 @@ import type {
   BindingId,
   ModuleAnalysis,
   Resolve,
-} from '../domain/core/providers.contract.js';
+} from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
 import { BASE_OPTIONS, compilerHost, type ParseFile, parseFresh } from './host.js';
 

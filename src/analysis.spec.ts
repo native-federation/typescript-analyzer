@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import { createTypescriptAnalysis } from './analysis.js';
 import { createTypescriptNavigator } from './navigator.js';
-import { countingParse } from './__test-helpers__/typescript-providers.js';
-import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { AliasMap } from '../domain/core/providers.contract.js';
+import { countingParse } from './__test-helpers__/counting-parse.js';
+import { createMemoryReader, type MemoryReader } from './__test-helpers__/memory-reader.js';
+import type { AliasMap } from '@softarc/native-federation/internal';
 
 const ROOT = path.resolve('/lib');
 const f = (p: string) => path.join(ROOT, p);
 
 // A session over the navigator's resolve, bound to `aliases` the way core binds it.
-function sessionOf(io: MemoryIo, roots: string[], aliases: AliasMap = {}) {
+function sessionOf(io: MemoryReader, roots: string[], aliases: AliasMap = {}) {
   const navigator = createTypescriptNavigator(io, {
     workspaceRoot: ROOT,
     aliasSource: null,
@@ -23,7 +23,7 @@ function sessionOf(io: MemoryIo, roots: string[], aliases: AliasMap = {}) {
 
 const names = (surface: ReadonlyMap<string, string> | null) => surface && [...surface.keys()];
 
-const exportNames = (io: MemoryIo, file: string) =>
+const exportNames = (io: MemoryReader, file: string) =>
   [
     ...(sessionOf(io, [path.relative(ROOT, file)])
       .exports(file, { complete: false })
@@ -32,7 +32,7 @@ const exportNames = (io: MemoryIo, file: string) =>
 
 describe('createTypescriptAnalysis', () => {
   it("declines `export * from '<package>'`, even with the package's .d.ts installed", () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from 'pkg'; export class Own {}`)
       .setFile(f('node_modules/pkg/package.json'), JSON.stringify({ name: 'pkg', types: 'i.d.ts' }))
       .setFile(f('node_modules/pkg/i.d.ts'), `export declare class P {}`);
@@ -42,7 +42,7 @@ describe('createTypescriptAnalysis', () => {
   });
 
   it('declines a file it cannot parse, whose later exports are silently dropped', () => {
-    const io = createMemoryIo().setFile(
+    const io = createMemoryReader().setFile(
       f('broken.ts'),
       `export class Own {} @@@ !!! export class Hidden {}`
     );
@@ -51,7 +51,7 @@ describe('createTypescriptAnalysis', () => {
   });
 
   it('resolves only through the resolve it is given', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('ui/index.ts'), `export * from '@org/core';`)
       .setFile(f('core/index.ts'), `export class Core {}`);
     const unbound = sessionOf(io, ['ui/index.ts']);
@@ -63,7 +63,7 @@ describe('createTypescriptAnalysis', () => {
 
 describe('a partial surface: the names a file exports', () => {
   it('collects value declarations carrying an export modifier', () => {
-    const io = createMemoryIo().setFile(
+    const io = createMemoryReader().setFile(
       f('a.ts'),
       `export class A {}
        export function b() {}
@@ -75,7 +75,7 @@ describe('a partial surface: the names a file exports', () => {
   });
 
   it('skips types, which are erased and would resolve to undefined after a rewrite', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(
         f('a.ts'),
         `export interface Props {}
@@ -90,7 +90,7 @@ describe('a partial surface: the names a file exports', () => {
   });
 
   it('follows `export * from` transitively', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './mod';`)
       .setFile(f('mod.ts'), `export * from './leaf'; export class Mod {}`)
       .setFile(f('leaf.ts'), `export class Leaf {}`);
@@ -98,40 +98,40 @@ describe('a partial surface: the names a file exports', () => {
   });
 
   it('records the local name of a renaming re-export, not the original', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export { Badge as PublicBadge } from './badge';`)
       .setFile(f('badge.ts'), `export class Badge {}`);
     expect(exportNames(io, f('index.ts'))).toEqual(['PublicBadge']);
   });
 
   it('names a namespace re-export once and does not inline its contents', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * as utils from './utils';`)
       .setFile(f('utils.ts'), `export const helper = 1;`);
     expect(exportNames(io, f('index.ts'))).toEqual(['utils']);
   });
 
   it('reports a default export under the name a namespace access would use', () => {
-    const io = createMemoryIo().setFile(f('a.ts'), `export default class A {}`);
+    const io = createMemoryReader().setFile(f('a.ts'), `export default class A {}`);
     expect(exportNames(io, f('a.ts'))).toEqual(['default']);
   });
 
   it('reports `export default` applied to an expression rather than a declaration', () => {
-    const io = createMemoryIo().setFile(f('a.ts'), `const a = 1; export default a;`);
+    const io = createMemoryReader().setFile(f('a.ts'), `const a = 1; export default a;`);
     expect(exportNames(io, f('a.ts'))).toEqual(['default']);
   });
 
   // ES `export *` re-exports every name except `default`, so counting one here would claim a
   // binding the entry point does not have.
   it('does not carry a default export through `export *`', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './badge';`)
       .setFile(f('badge.ts'), `export default class Badge {}`);
     expect(exportNames(io, f('index.ts'))).toEqual([]);
   });
 
   it('names every binding of a destructured export', () => {
-    const io = createMemoryIo().setFile(
+    const io = createMemoryReader().setFile(
       f('a.ts'),
       `export const { a, b: renamed } = obj;
        export const [c] = arr;`
@@ -140,7 +140,7 @@ describe('a partial surface: the names a file exports', () => {
   });
 
   it('names an `export import` alias', () => {
-    const io = createMemoryIo().setFile(
+    const io = createMemoryReader().setFile(
       f('a.ts'),
       `import * as ns from './ns';
        export import Alias = ns.Thing;`
@@ -150,7 +150,7 @@ describe('a partial surface: the names a file exports', () => {
 
   // Both node and tsc exhaust the file extensions before falling back to a directory index.
   it('resolves a re-export to a sibling file before a directory index of the same name', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './thing';`)
       .setFile(f('thing.js'), `export class FromFile {}`)
       .setFile(f('thing/index.ts'), `export class FromDir {}`);
@@ -158,14 +158,14 @@ describe('a partial surface: the names a file exports', () => {
   });
 
   it('resolves a re-export to a directory index file', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './feature';`)
       .setFile(f('feature/index.ts'), `export class Feature {}`);
     expect(exportNames(io, f('index.ts'))).toEqual(['Feature']);
   });
 
   it('under-reports rather than guessing at a bare re-export', () => {
-    const io = createMemoryIo().setFile(
+    const io = createMemoryReader().setFile(
       f('index.ts'),
       `export * from '@angular/core';
        export class Own {}`
@@ -174,7 +174,7 @@ describe('a partial surface: the names a file exports', () => {
   });
 
   it('terminates on a re-export cycle', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('a.ts'), `export * from './b'; export class A {}`)
       .setFile(f('b.ts'), `export * from './a'; export class B {}`);
     expect(exportNames(io, f('a.ts'))).toEqual(['A', 'B']);
@@ -183,7 +183,7 @@ describe('a partial surface: the names a file exports', () => {
   // TypeScript resolves the circular alias to its unknown symbol too, which must not read as an
   // unresolved import and slip into the surface as a value.
   it('drops a name whose named re-exports form a cycle', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('a.ts'), `export { x } from './b'; export class A {}`)
       .setFile(f('b.ts'), `export { x } from './a';`);
     expect(exportNames(io, f('a.ts'))).toEqual(['A']);
@@ -191,7 +191,7 @@ describe('a partial surface: the names a file exports', () => {
 
   // TypeScript exports neither binding when two `export *` branches carry the same name.
   it('drops a name two star re-exports disagree on', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './a'; export * from './b';`)
       .setFile(f('a.ts'), `export class Dup {} export class OnlyA {}`)
       .setFile(f('b.ts'), `export class Dup {} export class OnlyB {}`);
@@ -200,7 +200,7 @@ describe('a partial surface: the names a file exports', () => {
 
   // The same file arriving through two branches is not a disagreement.
   it('keeps a name two star re-exports agree on', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './a'; export * from './b';`)
       .setFile(f('a.ts'), `export * from './shared';`)
       .setFile(f('b.ts'), `export * from './shared';`)
@@ -209,7 +209,7 @@ describe('a partial surface: the names a file exports', () => {
   });
 
   it('returns nothing for a file that cannot be read', () => {
-    expect(exportNames(createMemoryIo(), f('missing.ts'))).toEqual([]);
+    expect(exportNames(createMemoryReader(), f('missing.ts'))).toEqual([]);
   });
 });
 
@@ -221,7 +221,7 @@ describe('parsed files shared across sessions', () => {
   // resolved mid.ts's imports when the second program is built; mid.ts reaches x/index.ts through
   // a relative import and b/index.ts through an alias.
   const lib = () =>
-    createMemoryIo()
+    createMemoryReader()
       .setFile(f('index.ts'), `export * from './a';`)
       .setFile(f('a.ts'), `export class A {}`)
       .setFile(f('mid.ts'), `export * from './x'; export { B } from '@lib/b';`)
@@ -231,7 +231,7 @@ describe('parsed files shared across sessions', () => {
   const LIB_ROOTS = ['index.ts', 'mid.ts'];
 
   // One provider instance whose parses are counted per file, its sessions bound to `aliases`.
-  function countingAnalysis(io: MemoryIo, aliases: AliasMap = {}) {
+  function countingAnalysis(io: MemoryReader, aliases: AliasMap = {}) {
     const { parse, parsed, total } = countingParse();
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: ROOT,
@@ -253,7 +253,7 @@ describe('parsed files shared across sessions', () => {
   const partial = { complete: false };
 
   it('parses an unchanged file once, and an edited one again', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './badge';`)
       .setFile(f('badge.ts'), `export class Badge {}`);
     const { open, parsed } = countingAnalysis(io);
@@ -268,7 +268,7 @@ describe('parsed files shared across sessions', () => {
   // A resolver opens a session per build, and a build whose lookups never need a surface asks it
   // nothing: such a session builds no program and must leave the parsed files as they are.
   it('keeps the parsed files through sessions that ask nothing', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './badge';`)
       .setFile(f('badge.ts'), `export class Badge {}`);
     const { open, parsed } = countingAnalysis(io);
@@ -285,7 +285,7 @@ describe('parsed files shared across sessions', () => {
   // The reused barrel's re-exports must resolve into the freshly parsed files, through a star and
   // through a named re-export: both edits flip the target from not carried to carried.
   it('answers for an edited file reached from an unchanged barrel', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './a'; export { B } from './b';`)
       // `export *` does not carry a default, so a.ts publishes a name the barrel lacks.
       .setFile(f('a.ts'), `export class A {} export default class D {}`)
@@ -311,7 +311,7 @@ describe('parsed files shared across sessions', () => {
   });
 
   it('answers for a file that failed to parse once it is fixed', () => {
-    const io = createMemoryIo().setFile(
+    const io = createMemoryReader().setFile(
       f('a.ts'),
       `export class Own {} @@@ !!! export class Hidden {}`
     );
@@ -325,7 +325,7 @@ describe('parsed files shared across sessions', () => {
   // Two stars carrying `X` from different files make it ambiguous; a stale copy of the deleted
   // b.ts would keep the ambiguity alive.
   it('drops a deleted file', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './a'; export * from './b';`)
       .setFile(f('a.ts'), `export class X {}`)
       .setFile(f('b.ts'), `export class X {}`);
@@ -340,7 +340,7 @@ describe('parsed files shared across sessions', () => {
   // Not a reuse case: the reused barrel's import must resolve anew, which caching module
   // resolution, or passing the last program as an old program, would break.
   it('picks up a file that now shadows the directory index an import resolved to', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `export * from './x';`)
       .setFile(f('x/index.ts'), `export class A {}`);
     const { open, parsed } = countingAnalysis(io);
@@ -355,7 +355,7 @@ describe('parsed files shared across sessions', () => {
   // module gets its stale ones back: here x/index.ts instead of the x.ts that now shadows it. Only
   // fails on the TypeScript floor (CI's second run) if such files are reused; 5.3+ is unaffected.
   it('re-resolves an ambient module whose target is now shadowed', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile(f('index.ts'), `/// <reference path="./amb.d.ts" />\nexport * from 'amb';`)
       .setFile(f('amb.d.ts'), `declare module 'amb' { export * from '@x/lib'; }`)
       .setFile(f('x/index.ts'), `export const a = 1;`);

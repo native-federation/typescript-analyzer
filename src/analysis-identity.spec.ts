@@ -9,14 +9,14 @@ import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import { createTypescriptAnalysis } from './analysis.js';
 import { createTypescriptNavigator } from './navigator.js';
-import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { createMemoryReader } from './__test-helpers__/memory-reader.js';
 
 const LIB = path.resolve('/ws/lib');
 const f = (rel: string) => path.join(LIB, rel);
 
 // Whether index.ts exports every name of the deep file as the same binding: core's rewrite test.
 function carries(files: Record<string, string>, deep: string): boolean {
-  const io = createMemoryIo();
+  const io = createMemoryReader();
   for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
   const navigator = createTypescriptNavigator(io, {
     workspaceRoot: LIB,
@@ -134,7 +134,7 @@ describe("the same shapes, when the barrel exports the deep file's own binding",
   });
 });
 
-// The shapes core's rewrite rows (mapping-imports.spec.ts) build on, held to the compiler.
+// The shapes core's rewrite rows build on, held to the compiler.
 describe('what the barrel carries of a deep file', () => {
   const V = { 'x.ts': `export const V = 1;` };
   const own = { 'x.ts': `import { V } from 'pkg'; export { V };` };

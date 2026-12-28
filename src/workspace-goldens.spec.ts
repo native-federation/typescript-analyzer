@@ -5,21 +5,18 @@
 // named below and any other one fails.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import { writeSheriffWorkspace } from '../config/__test-helpers__/sheriff-workspace.js';
+import { SHERIFF_WORKSPACE, writeWorkspace } from './__test-helpers__/workspace.js';
 import { relativeTo } from './__test-helpers__/goldens.js';
 import { createTypescriptNavigator } from './navigator.js';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
-import type { ImportEdge, ModuleNavigator } from '../domain/core/providers.contract.js';
+import { diskReader } from './file-reader.js';
+import type { ImportEdge, ModuleNavigator } from '@softarc/native-federation/internal';
 import { fileURLToPath } from 'url';
 
 type Edge = Omit<ImportEdge, 'kind'>;
 const golden = JSON.parse(
   fs.readFileSync(
-    fileURLToPath(
-      new URL('./__test-helpers__/discovery-goldens/workspace-graph.json', import.meta.url)
-    ),
+    fileURLToPath(new URL('./__test-helpers__/goldens/workspace-graph.json', import.meta.url)),
     'utf-8'
   )
 ) as Record<string, Edge[]>;
@@ -30,8 +27,8 @@ describe('workspace-graph golden', () => {
   let navigator: ModuleNavigator;
 
   beforeAll(() => {
-    ({ root, dispose } = writeSheriffWorkspace(fs, os.tmpdir(), 'nf-workspace-golden-'));
-    navigator = createTypescriptNavigator(nodeIo, {
+    ({ root, dispose } = writeWorkspace(SHERIFF_WORKSPACE));
+    navigator = createTypescriptNavigator(diskReader, {
       workspaceRoot: root,
       aliasSource: path.join(root, 'tsconfig.json'),
       tsConfig: null,

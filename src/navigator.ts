@@ -7,7 +7,7 @@ import type {
   ModuleNavigator,
   ProviderOptions,
   ResolveScope,
-} from '../domain/core/providers.contract.js';
+} from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
 import { BASE_OPTIONS, compilerHost, readOrUndefined } from './host.js';
 import { readAliases, readCompilerOptions } from './tsconfig.js';
@@ -149,7 +149,7 @@ function tryLexSpecifiers(io: FileReader, text: string, file: string): string[] 
 }
 
 export function createTypescriptNavigator(io: FileReader, ctx: ProviderOptions): ModuleNavigator {
-  // The alias file does not say what the compiler injects: see docs/architecture/workspace-root.md.
+  // The alias file does not say what the compiler injects: see workspace-root.md in core's docs.
   const optionsFile = ctx.tsConfig ?? ctx.aliasSource;
   const resolution = optionsFile ? readCompilerOptions(io, optionsFile) : {};
   const compilerOptions = ctx.tsConfig ? resolution : {};

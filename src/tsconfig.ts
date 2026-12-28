@@ -1,6 +1,6 @@
 import * as path from 'path';
 import ts from 'typescript';
-import type { AliasMap } from '../domain/core/providers.contract.js';
+import type { AliasMap } from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
 import { readOrUndefined } from './host.js';
 

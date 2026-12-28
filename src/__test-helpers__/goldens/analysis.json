@@ -1,5 +1,5 @@
 {
-  "D31: `export * from '<pkg>'` declines though the package's .d.ts is installed": {
+  "`export * from '<pkg>'` declines though the package's .d.ts is installed": {
     "carries": {},
     "exports": {
       "index.ts": {

@@ -1,6 +1,6 @@
 import * as path from 'path';
 
-export const GOLDENS = './__test-helpers__/discovery-goldens';
+export const GOLDENS = './__test-helpers__/goldens';
 
 export const relativeTo = (root: string) => (p: string) =>
   path.relative(root, p).split(path.sep).join('/');

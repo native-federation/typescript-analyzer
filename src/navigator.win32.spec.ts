@@ -9,11 +9,11 @@ vi.mock('path', async () => {
 });
 
 const { createTypescriptNavigator } = await import('./navigator.js');
-const { createMemoryIo } = await import('../utils/io/__test-helpers__/memory-io.js');
+const { createMemoryReader } = await import('./__test-helpers__/memory-reader.js');
 
 describe('createTypescriptNavigator on Windows paths', () => {
   it('names a relatively imported declaration file', () => {
-    const io = createMemoryIo()
+    const io = createMemoryReader()
       .setFile('C:\\ws\\dist\\lib\\index.d.ts', '')
       .setFile('C:\\ws\\dist\\a.ts', '');
     const navigator = createTypescriptNavigator(io, {
@@ -28,7 +28,7 @@ describe('createTypescriptNavigator on Windows paths', () => {
 
   it('names a tsconfig that does not parse', () => {
     const aliasSource = 'C:\\ws\\tsconfig.json';
-    const io = createMemoryIo().setFile(aliasSource, '{ "compilerOptions": ');
+    const io = createMemoryReader().setFile(aliasSource, '{ "compilerOptions": ');
 
     expect(() =>
       createTypescriptNavigator(io, {

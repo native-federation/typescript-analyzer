@@ -1,28 +1,28 @@
 // Goldens of ModuleNavigator and ModuleAnalysis: what each answers over a curated set of fixture
-// trees, as canonical JSON with posix paths relative to the fixture root. The ./typescript
-// providers are checked against these files, read as input; a change to one is edited by hand and
-// reviewed like the public-api snapshot.
+// trees, as canonical JSON with posix paths relative to the fixture root. The
+// providers are checked against these files, read as input; a change to one is edited by hand.
 //
 // A binding id is opaque: equal means the same binding, and only within one session. The golden
 // shows ids as per-fixture ordinals (b1, b2, ...) numbered in file, surface and name order, so it
 // records which names share a binding and not how a TypeScript version spells the id.
 //
-// Many fixtures are copies of rows in tsconfig.spec.ts and analysis.spec.ts, named after them. The analysis ones add the cases where a string binding id could merge or split
-// what compiler symbol identity keeps apart.
+// Many fixtures are copies of rows in tsconfig.spec.ts and analysis.spec.ts, named after them. The
+// analysis ones add the cases where a string binding id could merge or split what compiler symbol
+// identity keeps apart.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { createTypescriptNavigator } from './navigator.js';
 import { createTypescriptAnalysis } from './analysis.js';
-import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { createMemoryReader, type MemoryReader } from './__test-helpers__/memory-reader.js';
 import type {
   AnalysisSession,
   BindingId,
   ImportEdge,
   ModuleNavigator,
   ResolveScope,
-} from '../domain/core/providers.contract.js';
+} from '@softarc/native-federation/internal';
 import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
 
 // Input, not a snapshot: the providers are held to the 4.x answers, and `-u` never rewrites them.
@@ -49,11 +49,11 @@ describe('alias golden', () => {
   const rel = relativeTo(ROOT);
 
   const writeTsConfig = (paths: Record<string, string[]>) =>
-    createMemoryIo().setFile(TSCONFIG, JSON.stringify({ compilerOptions: { paths } }));
+    createMemoryReader().setFile(TSCONFIG, JSON.stringify({ compilerOptions: { paths } }));
 
-  const FIXTURES: Record<string, { io: MemoryIo; tsConfig: string }> = {
+  const FIXTURES: Record<string, { io: MemoryReader; tsConfig: string }> = {
     'follows extends to a parent tsconfig and resolves against the file defining paths': {
-      io: createMemoryIo()
+      io: createMemoryReader()
         .setFile(
           path.join(ROOT, 'tsconfig.base.json'),
           JSON.stringify({ compilerOptions: { paths: { '@org/ui': ['libs/ui/index.ts'] } } })
@@ -65,7 +65,7 @@ describe('alias golden', () => {
       tsConfig: path.join(ROOT, 'apps/shell/tsconfig.federation.json'),
     },
     'lets a child override the paths it inherits': {
-      io: createMemoryIo()
+      io: createMemoryReader()
         .setFile(
           path.join(ROOT, 'tsconfig.json'),
           JSON.stringify({ compilerOptions: { paths: { '@org/ui': ['libs/ui/index.ts'] } } })
@@ -80,7 +80,7 @@ describe('alias golden', () => {
       tsConfig: path.join(ROOT, 'apps/shell/tsconfig.app.json'),
     },
     'follows extends into a package': {
-      io: createMemoryIo()
+      io: createMemoryReader()
         .setFile(path.join(ROOT, 'package.json'), '{}')
         .setFile(
           path.join(ROOT, 'node_modules/@org/tsconfig/package.json'),
@@ -96,21 +96,21 @@ describe('alias golden', () => {
       tsConfig: TSCONFIG,
     },
     'resolves targets against baseUrl': {
-      io: createMemoryIo().setFile(
+      io: createMemoryReader().setFile(
         TSCONFIG,
         JSON.stringify({ compilerOptions: { baseUrl: 'src', paths: { '@a': ['a/index.ts'] } } })
       ),
       tsConfig: TSCONFIG,
     },
     'throws when a relative extends target does not exist': {
-      io: createMemoryIo().setFile(
+      io: createMemoryReader().setFile(
         TSCONFIG,
         JSON.stringify({ extends: './tsconfig.bse.json', compilerOptions: {} })
       ),
       tsConfig: TSCONFIG,
     },
     'throws when an extended package is not installed': {
-      io: createMemoryIo()
+      io: createMemoryReader()
         .setFile(path.join(ROOT, 'package.json'), '{}')
         .setFile(TSCONFIG, JSON.stringify({ extends: '@org/tsconfig/tsconfig.json' })),
       tsConfig: TSCONFIG,
@@ -121,7 +121,7 @@ describe('alias golden', () => {
       tsConfig: TSCONFIG,
     },
     'does not throw on option diagnostics': {
-      io: createMemoryIo().setFile(
+      io: createMemoryReader().setFile(
         TSCONFIG,
         JSON.stringify({ compilerOptions: { notAnOption: true, paths: { '@a': ['a/index.ts'] } } })
       ),
@@ -138,15 +138,15 @@ describe('alias golden', () => {
       tsConfig: TSCONFIG,
     },
     'reads no aliases from a tsconfig without paths': {
-      io: createMemoryIo().setFile(TSCONFIG, JSON.stringify({ compilerOptions: {} })),
+      io: createMemoryReader().setFile(TSCONFIG, JSON.stringify({ compilerOptions: {} })),
       tsConfig: TSCONFIG,
     },
     'throws on a tsconfig that is not JSONC': {
-      io: createMemoryIo().setFile(TSCONFIG, '{ "compilerOptions": '),
+      io: createMemoryReader().setFile(TSCONFIG, '{ "compilerOptions": '),
       tsConfig: TSCONFIG,
     },
     'reads JSONC, with comments and trailing commas': {
-      io: createMemoryIo().setFile(
+      io: createMemoryReader().setFile(
         TSCONFIG,
         `{
           // a comment
@@ -156,7 +156,7 @@ describe('alias golden', () => {
       tsConfig: TSCONFIG,
     },
     'drops a target that is not a string': {
-      io: createMemoryIo().setFile(
+      io: createMemoryReader().setFile(
         TSCONFIG,
         JSON.stringify({ compilerOptions: { paths: { '@a': [42, 'a/index.ts'] } } })
       ),
@@ -165,7 +165,7 @@ describe('alias golden', () => {
   };
 
   // Only the head of a failure is recorded: the diagnostic text after it is TypeScript's.
-  function aliasesOf({ io, tsConfig }: { io: MemoryIo; tsConfig: string }): unknown {
+  function aliasesOf({ io, tsConfig }: { io: MemoryReader; tsConfig: string }): unknown {
     try {
       const aliases = createTypescriptNavigator(io, {
         workspaceRoot: ROOT,
@@ -196,9 +196,9 @@ describe('package-edge golden', () => {
   const f = (p: string) => path.join(ROOT, p);
   const rel = relativeTo(ROOT);
 
-  const FIXTURES: Record<string, { io: MemoryIo; entry: string }> = {
+  const FIXTURES: Record<string, { io: MemoryReader; entry: string }> = {
     'collects bare external specifiers from import and export declarations': {
-      io: createMemoryIo().setFile(
+      io: createMemoryReader().setFile(
         f('entry.ts'),
         `import { a } from 'react';
          export { b } from '@angular/core';`
@@ -206,15 +206,15 @@ describe('package-edge golden', () => {
       entry: 'entry.ts',
     },
     'keeps a relative import that resolves to nothing': {
-      io: createMemoryIo().setFile(f('entry.ts'), `import './missing'; import 'dep';`),
+      io: createMemoryReader().setFile(f('entry.ts'), `import './missing'; import 'dep';`),
       entry: 'entry.ts',
     },
     'detects CommonJS require() specifiers': {
-      io: createMemoryIo().setFile(f('entry.ts'), `const x = require('lodash');`),
+      io: createMemoryReader().setFile(f('entry.ts'), `const x = require('lodash');`),
       entry: 'entry.ts',
     },
     'detects dynamic import() specifiers': {
-      io: createMemoryIo().setFile(
+      io: createMemoryReader().setFile(
         f('entry.ts'),
         `const load = () => import('@angular/animations/browser');
          const tpl = () => import(\`lazy-dep\`);`
@@ -222,45 +222,45 @@ describe('package-edge golden', () => {
       entry: 'entry.ts',
     },
     'follows relative dynamic imports': {
-      io: createMemoryIo()
+      io: createMemoryReader()
         .setFile(f('entry.ts'), `const m = () => import('./lazy');`)
         .setFile(f('lazy.ts'), `import 'lazy-external';`),
       entry: 'entry.ts',
     },
     'ignores dynamic imports with a computed specifier': {
-      io: createMemoryIo().setFile(
+      io: createMemoryReader().setFile(
         f('entry.ts'),
         'const load = (name) => import(name); const t = (n) => import(`pkg/${n}`);'
       ),
       entry: 'entry.ts',
     },
     'follows relative imports and does not treat them as external': {
-      io: createMemoryIo()
+      io: createMemoryReader()
         .setFile(f('entry.ts'), `import './local';`)
         .setFile(f('local.ts'), `import 'external-dep';`),
       entry: 'entry.ts',
     },
     'resolves a relative import to a directory index file': {
-      io: createMemoryIo()
+      io: createMemoryReader()
         .setFile(f('entry.ts'), `import './feature';`)
         .setFile(f('feature/index.ts'), `import 'feat-dep';`),
       entry: 'entry.ts',
     },
     'does not revisit files (handles cycles)': {
-      io: createMemoryIo()
+      io: createMemoryReader()
         .setFile(f('a.ts'), `import './b'; import 'dep-a';`)
         .setFile(f('b.ts'), `import './a'; import 'dep-b';`),
       entry: 'a.ts',
     },
     'returns nothing when the entry file does not exist': {
-      io: createMemoryIo(),
+      io: createMemoryReader(),
       entry: 'missing.ts',
     },
   };
 
   // Every file reachable from the entry -> its edges, in the order the file declares them. The
   // golden predates edge kinds, so they are left out.
-  function edgesOf({ io, entry }: { io: MemoryIo; entry: string }): Record<string, Edge[]> {
+  function edgesOf({ io, entry }: { io: MemoryReader; entry: string }): Record<string, Edge[]> {
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: ROOT,
       aliasSource: null,
@@ -503,7 +503,7 @@ describe('analysis golden', () => {
       },
       roots: ['index.ts', 'eq3.ts'],
     },
-    "D31: `export * from '<pkg>'` declines though the package's .d.ts is installed": {
+    "`export * from '<pkg>'` declines though the package's .d.ts is installed": {
       files: {
         'index.ts': `export * from 'pkg'; export { P as Q } from 'pkg';`,
         'node_modules/pkg/package.json': JSON.stringify({ name: 'pkg', types: 'index.d.ts' }),
@@ -582,7 +582,7 @@ describe('analysis golden', () => {
   //
   // `open` starts a session on the fixture's one provider instance, `answers` asks it everything.
   function fixtureOf({ files, roots, aliases = {} }: Fixture) {
-    const io = createMemoryIo();
+    const io = createMemoryReader();
     for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
     const scope = {
       aliases: Object.fromEntries(
