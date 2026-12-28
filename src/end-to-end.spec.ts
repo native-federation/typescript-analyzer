@@ -222,6 +222,22 @@ it('publishes what the compiler reads, and rebuilds what a save changes', async 
   expect(second).toEqual(published(await build('fresh'), 'fresh'));
 });
 
+// a's compiled barrel has no `Store`, so an import of it from '@org/a' would not load.
+it('bundles a file the barrel only reaches through `export type *`', async () => {
+  const { build, published } = createWorkspace({
+    ...FILES,
+    'src/app.tsx': `import { value } from '@org/a';\nimport { b } from '@org/b';\nexport const App = [value, b];`,
+    'libs/a/index.ts': `export * from './value';\nexport type * from './store';`,
+    'libs/a/store.ts': `export class Store { id = 'store'; }`,
+    'libs/b/index.ts': `import { Store } from '../a/store';\nexport const b = new Store();`,
+  });
+
+  const { files, entries } = published(await build('dist'), 'dist');
+  const b = files[entries['@org/b']!];
+  expect(b).toContain('"store"');
+  expect(b).not.toContain('@org/a');
+});
+
 // The edit adds `extra` to t.ts, which b imports by path and a's barrel does not have, so b has to
 // bundle that file, though none of b's own files changed.
 it.each([
