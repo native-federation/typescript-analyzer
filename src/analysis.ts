@@ -162,9 +162,17 @@ function surfaceOf(
   }
   if (requireComplete && [...reached.values()].some(module => module.unlisted)) return null;
 
+  const everywhere = new Map<string, Set<ts.Symbol | null>>();
+  for (const { own } of reached.values()) {
+    for (const [name, binding] of own) {
+      everywhere.set(name, (everywhere.get(name) ?? new Set()).add(binding));
+    }
+  }
+
   const surface: Surface = new Map();
-  for (const name of new Set([...reached.values()].flatMap(({ own }) => [...own.keys()]))) {
-    const candidates = candidatesFor(name, root, reached);
+  for (const [name, bindings] of everywhere) {
+    // The search is only for a name with several: once per name, it is slow in a wide barrel.
+    const candidates = bindings.size > 1 ? candidatesFor(name, root, reached) : bindings;
     const values = [...candidates].filter(binding => binding !== null);
     // Exported as neither.
     if (values.filter(binding => !isUnresolved(binding)).length > 1) continue;
