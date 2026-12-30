@@ -176,6 +176,8 @@ export function createTypescriptNavigator(
     ...BASE_OPTIONS,
     ...compilerOptions,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
+    // Core builds workspace code for the browser.
+    customConditions: [...(compilerOptions.customConditions ?? []), 'browser'],
     allowJs: true,
     jsx: ts.JsxEmit.Preserve,
     noLib: true,

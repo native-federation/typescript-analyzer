@@ -55,7 +55,8 @@ core gives no message. It does not see:
 - The imports of a file that is not JavaScript or TypeScript, such as `.vue`. An adapter for those
   wraps the analyzer.
 - The file of a `new Worker(new URL('./worker.js', import.meta.url))`.
-- The `browser` field of a package.json, or the `browser` condition of a `#name` import.
+- The `browser` field of a package.json, or a condition of a `#name` import that only bundlers know,
+  such as `module`.
 - The target of a `#name` import inside an installed package.
 
 If an installed package has both `x.ts` and `x.js`, it reads `x.ts`.

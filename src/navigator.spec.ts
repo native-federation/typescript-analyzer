@@ -482,6 +482,27 @@ describe('createTypescriptNavigator: resolver', () => {
     expect(resolve('#x', f('src/main.ts'))).toBe(f('src/x.mts'));
   });
 
+  // Under `node` a tsconfig may set no conditions of its own.
+  it.each([
+    ['bundler', ['custom'], 'custom'],
+    ['bundler', undefined, 'browser'],
+    ['node', undefined, 'browser'],
+  ])('under %s with customConditions %j, takes the %s file', (name, customConditions, taken) => {
+    const io = withCompilerOptions(createMemoryReader(), {
+      module: 'esnext',
+      moduleResolution: name,
+      customConditions,
+    }).setFile(
+      f('package.json'),
+      JSON.stringify({
+        imports: { '#x': { custom: './custom.js', browser: './browser.js', default: './x.js' } },
+      })
+    );
+    for (const file of ['custom.js', 'browser.js', 'x.js']) io.setFile(f(file), '');
+    const resolve = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG })).resolver();
+    expect(resolve('#x', f('src/main.ts'))).toBe(f(`${taken}.js`));
+  });
+
   it.each([
     ['./lib.js', 'lib.ts', []],
     ['./lib.mjs', 'lib.mts', []],
