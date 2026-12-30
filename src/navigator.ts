@@ -86,7 +86,7 @@ function namedTypesOnly(
 function edgeOf(
   node: ts.Node,
   verbatim: boolean
-): { specifier: string; typeOnly: boolean } | undefined {
+): { specifier: string; typeOnly: boolean; dynamic?: boolean } | undefined {
   if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
     const clause = node.importClause;
     const bindings = clause?.namedBindings;
@@ -126,7 +126,8 @@ function edgeOf(
     (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
       (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
   ) {
-    return { specifier: node.arguments[0].text, typeOnly: false };
+    const dynamic = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+    return { specifier: node.arguments[0].text, typeOnly: false, dynamic };
   }
   if (
     ts.isImportTypeNode(node) &&
@@ -138,9 +139,15 @@ function edgeOf(
   return undefined;
 }
 
+const valueEdge = (specifier: string, dynamic: boolean): ImportEdge => ({
+  specifier,
+  kind: 'value',
+  ...(dynamic && { dynamic }),
+});
+
 // Faster than a parse, but null where it could miss an import: it reads ES module syntax only, and
 // misreads, without rejecting it, the JSX a workspace file (linked ones too) may hold.
-function tryLexSpecifiers(io: FileReader, text: string, file: string): string[] | null {
+function tryLexImports(io: FileReader, text: string, file: string): ImportEdge[] | null {
   if (!/\.[mc]?js$/.test(file)) return null;
   if (/\brequire\s*[(/?]|\/\/\/\s*<reference\b/.test(text)) return null;
   if (!isInstalled(io.realpath(file))) return null;
@@ -148,7 +155,7 @@ function tryLexSpecifiers(io: FileReader, text: string, file: string): string[] 
     // The lexer misses the statement directly after a byte order mark, and lists by its own order.
     return [...parse(text.replace(/^\uFEFF/, ' '), file)[0]]
       .sort((a, b) => a.s - b.s)
-      .flatMap(({ n }) => (n === undefined ? [] : [n]));
+      .flatMap(({ n, d }) => (n === undefined ? [] : [valueEdge(n, d > -1)]));
   } catch {
     return null;
   }
@@ -221,14 +228,13 @@ export function createTypescriptNavigator(
     if (text === undefined) return [];
     const declaration = DECLARATION.test(file);
     const edges: ImportEdge[] = [];
-    const add = (specifier: string, typeOnly: boolean) =>
-      edges.push({ specifier, kind: typeOnly || declaration ? 'type' : 'value' });
+    const add = (specifier: string, typeOnly: boolean, dynamic = false) =>
+      edges.push(
+        typeOnly || declaration ? { specifier, kind: 'type' } : valueEdge(specifier, dynamic)
+      );
 
-    const lexed = tryLexSpecifiers(io, text, file);
-    if (lexed) {
-      for (const specifier of lexed) add(specifier, false);
-      return edges;
-    }
+    const lexed = tryLexImports(io, text, file);
+    if (lexed) return lexed;
 
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
     for (const ref of source.referencedFiles) {
@@ -242,7 +248,7 @@ export function createTypescriptNavigator(
     for (let node = pending.pop(); node; node = pending.pop()) {
       hasJsx ||= isJsx(node);
       const edge = edgeOf(node, verbatim);
-      if (edge) add(edge.specifier, edge.typeOnly);
+      if (edge) add(edge.specifier, edge.typeOnly, edge.dynamic);
       const children: ts.Node[] = [];
       ts.forEachChild(node, child => void children.push(child));
       for (let child = children.pop(); child; child = children.pop()) pending.push(child);

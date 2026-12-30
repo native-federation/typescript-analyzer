@@ -94,6 +94,18 @@ describe('createTypescriptNavigator: imports', () => {
     }
   );
 
+  // An installed `.js` is lexed, any other file parsed.
+  it.each(['a.ts', 'node_modules/pkg/a.js'])(
+    'marks an `import()` in %s, and no other import',
+    file => {
+      const io = createMemoryReader().setFile(f(file), `import 'x'; const y = () => import('y');`);
+      expect(edgesOf(io, file)).toEqual([
+        { specifier: 'x', kind: 'value' },
+        { specifier: 'y', kind: 'value', dynamic: true },
+      ]);
+    }
+  );
+
   it('gives one edge per kind for a specifier imported as a type and as a value', () => {
     const io = createMemoryReader().setFile(
       f('a.ts'),

@@ -45,12 +45,6 @@ export function createMemoryReader(): MemoryReader {
     },
     isFile: file => files.has(deref(file)),
     isDirectory: dir => dirs.has(deref(dir)),
-    readDir(dir) {
-      const inside = [...files.keys(), ...dirs, ...links.keys()].filter(
-        key => path.posix.dirname(key) === deref(dir)
-      );
-      return [...new Set(inside.map(key => path.posix.basename(key)))];
-    },
     realpath: deref,
   };
   return reader;

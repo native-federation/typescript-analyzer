@@ -35,7 +35,8 @@ const fb = await federationBuilder.init({
 });
 ```
 
-It reads the aliases of a tsconfig, resolves specifiers, and lists what a file imports and exports. TypeScript loads when core opens it, not on import.
+It reads the aliases of a tsconfig, resolves specifiers, and lists what a file imports and exports.
+TypeScript loads when core opens it, not on import.
 
 `tsConfig` is read against `workspaceRoot`, and one that does not exist fails the build. Without it,
 imports resolve through no `paths` or `baseUrl`, and none are added for JSX or helpers. The analyzer
@@ -56,7 +57,7 @@ core gives no message. It does not see:
 - The file of a `new Worker(new URL('./worker.js', import.meta.url))`.
 - The `browser` field of a package.json, or a condition of a `#name` import that only bundlers know,
   such as `module`.
-- The target of a `#name` import inside an installed package.
+- A `#name` import that points to another package.
 
 If an installed package has both `x.ts` and `x.js`, it reads `x.ts`.
 

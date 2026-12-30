@@ -16,3 +16,4 @@ assert.deepEqual(analyzer.aliases(at('tsconfig.json')), {});
 
 const name = 'typescriptAnalyzer';
 assert.deepEqual(analyzer.exports(index), [{ name, local: name }]);
+assert.equal(analyzer.onlyForwards(index), false);

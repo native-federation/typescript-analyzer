@@ -1,4 +1,3 @@
-import * as path from 'path';
 import ts from 'typescript';
 import type { FileReader } from './file-reader.js';
 
@@ -25,7 +24,6 @@ export const resolutionHost = (io: FileReader): ts.ModuleResolutionHost => ({
   fileExists: file => io.isFile(file),
   readFile: file => readOrUndefined(io, file),
   directoryExists: dir => io.isDirectory(dir),
-  getDirectories: dir => io.readDir(dir).filter(e => io.isDirectory(path.join(dir, e))),
   realpath: file => io.realpath(file),
   useCaseSensitiveFileNames: () => ts.sys?.useCaseSensitiveFileNames ?? true,
 });
