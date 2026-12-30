@@ -102,27 +102,17 @@ describe('createTypescriptNavigator: imports', () => {
     expect(kinds(edgesOf(io, 'a.ts'))).toEqual(['type pkg', 'value pkg']);
   });
 
-  it('marks a stylesheet, JSON or other loaded file as an asset edge', () => {
+  // Core tells from the extension which it follows.
+  it('marks an import of a stylesheet or data file like any other', () => {
     const io = createMemoryReader().setFile(
       f('a.ts'),
-      `import './styles.css'; import data from 'pkg/config.json'; import raw from './x.svg?raw';
-       import 'socket.io';`
+      `import type { T } from './button.css'; import './button.css'; import raw from './x.svg?raw';`
     );
     expect(kinds(edgesOf(io, 'a.ts'))).toEqual([
-      'asset ./styles.css',
-      'asset pkg/config.json',
-      'asset ./x.svg?raw',
-      'value socket.io',
+      'type ./button.css',
+      'value ./button.css',
+      'value ./x.svg?raw',
     ]);
-  });
-
-  // Core follows an asset that is really a script, and a type import must not be followed.
-  it('marks a type import of a stylesheet as a type edge', () => {
-    const io = createMemoryReader().setFile(
-      f('a.ts'),
-      `import type { T } from './button.css'; import './button.css';`
-    );
-    expect(kinds(edgesOf(io, 'a.ts'))).toEqual(['type ./button.css', 'asset ./button.css']);
   });
 
   it('lists `/// <reference>` directives as type edges', () => {
@@ -298,15 +288,6 @@ describe('createTypescriptNavigator: imports of an installed JavaScript file', (
       .setFile(f('libs/ui/index.js'), `<p>Only image/* files</p>; import('dep'); /* */`)
       .setSymlink(f('node_modules/ui'), f('libs/ui'));
     expect(kinds(edgesOf(io, 'node_modules/ui/index.js'))).toEqual(['value dep']);
-  });
-
-  it('gives each edge its kind', () => {
-    const text = `import './b'; import './theme.css'; import 'dep';`;
-    expect(edgesOfText(`${PKG}/a.js`, text)).toEqual([
-      'value ./b',
-      'asset ./theme.css',
-      'value dep',
-    ]);
   });
 
   it('lists its `/// <reference>` directives as type edges', () => {
@@ -511,6 +492,8 @@ describe('createTypescriptNavigator: resolver', () => {
     ['./lib.js', 'lib.ts', ['lib.js']],
     ['./lib.js', 'lib.js', []],
     ['./lib.ts', 'lib.ts', []],
+    ['./lib', 'lib/index.ts', []],
+    ['./lib', 'lib.js', ['lib/index.ts']],
   ])('resolves %s to %s, with %j beside it', (specifier, file, beside) => {
     const io = createMemoryReader();
     for (const name of [file, ...beside]) io.setFile(f(name), '');
@@ -542,17 +525,6 @@ describe('createTypescriptNavigator: resolver', () => {
     });
     expect(resolve('@org/lib', f('src/a.ts'))).toBe(f('dist/lib/index.d.ts'));
     expect(resolve('@org/lib/sub', f('src/a.ts'))).toBe(f('dist/lib/sub/index.d.ts'));
-  });
-
-  it.each([
-    ['./libs/value', {}],
-    ['@org/value', { '@org/value': [f('libs/value.ts')] }],
-  ])('spells the file of %s as on disk', (specifier, aliases) => {
-    const io = createMemoryReader()
-      .setFile(f('libs/value.ts'), '')
-      .setDiskCase(f('libs/value.ts'), f('Libs/Value.ts'));
-    const navigator = createTypescriptNavigator(io, context());
-    expect(navigator.resolver(aliases)(specifier, f('a.ts'))).toBe(f('Libs/Value.ts'));
   });
 
   it('resolves from a file that does not exist', () => {

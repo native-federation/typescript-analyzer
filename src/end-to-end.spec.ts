@@ -245,19 +245,6 @@ it('reads through no alias without a tsConfig, and fails on one that does not ex
   expect(await sharedWith('without', typescriptAnalyzer())).toEqual(['ui']);
 });
 
-// Core compares these paths with those of the mappings by case. This asks the analyzer itself, since
-// a bundler may treat the case of an import in its own way.
-it('spells a file imported in another case as on disk', async ({ skip }) => {
-  const { root } = createWorkspace(FILES);
-  skip(!fs.existsSync(path.join(root, 'LIBS')), 'the disk tells cases apart');
-  const analyzer = await typescriptAnalyzer()({ workspaceRoot: root });
-  const app = path.join(root, 'src/app.tsx');
-  const value = path.join(root, 'libs/a/value.ts');
-  const resolve = analyzer.resolver({ '@org/*': [path.join(root, 'LIBS/*')] });
-  expect(resolve('../Libs/A/Value', app)).toBe(value);
-  expect(resolve('@org/A/value', app)).toBe(value);
-});
-
 it('shares the mappings a tsconfig spells in another case than the disk', async ({ skip }) => {
   const { root, build, published } = createWorkspace({
     ...FILES,
@@ -329,12 +316,11 @@ it('bundles a file whose names reach the barrel only through `export *` of a Com
   expect(b).not.toContain('@org/a');
 });
 
-// The edit adds `extra` to t.ts, which b imports by path and a's barrel does not have, so b has to
-// bundle that file, though none of b's own files changed.
+// An augmentation adds a type to t.ts and nothing to the compiled file, so b still gets `z` from a.
 it.each([
   ['', {}],
   [', with a caching bundler', { caches: true }],
-])('rebuilds b when a save makes a reach a file that augments t.ts%s', async (_, options) => {
+])('keeps b shared when a save makes a reach a file that augments t.ts%s', async (_, options) => {
   const built: string[] = [];
   const { root, build, published } = createWorkspace(
     {
@@ -358,9 +344,9 @@ it.each([
   fs.writeFileSync(x, `import './re';\nexport const x = 'x';`);
   await fb.build({ modifiedFiles: [x] });
 
-  expect(built.sort()).toEqual(['libs/a/index.ts', 'libs/b/index.ts']);
+  expect(built.sort()).toEqual(['libs/a/index.ts']);
   const second = published(fb, 'dist');
-  expect(second.files[second.entries['@org/b']!]).toContain('z-one');
+  expect(second.files[second.entries['@org/b']!]).not.toContain('z-one');
   const fresh = await build('fresh');
   expect(second).toEqual(published(fresh, 'fresh'));
   expect([...fb.inputs].sort()).toEqual([...fresh.inputs].sort());

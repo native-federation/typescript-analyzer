@@ -9,11 +9,8 @@ import type {
   Resolve,
 } from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
-import { BASE_OPTIONS, compilerHost, inDiskCase, readOrUndefined } from './host.js';
+import { BASE_OPTIONS, readOrUndefined, resolutionHost } from './host.js';
 import { readAliases, readCompilerOptions, resolveTsConfig } from './tsconfig.js';
-
-const ASSET =
-  /\.(css|scss|sass|less|styl|json|html|txt|md|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|wasm|mp3|mp4|webm|wav)$/i;
 
 const DECLARATION = /\.d\.[mc]?ts$/;
 
@@ -160,7 +157,7 @@ function tryLexSpecifiers(io: FileReader, text: string, file: string): string[] 
 export function createTypescriptNavigator(
   io: FileReader,
   { workspaceRoot, tsConfig }: AnalyzerOptions & { tsConfig?: string }
-): Omit<ModuleAnalyzer, 'session'> {
+): Omit<ModuleAnalyzer, 'exports' | 'onlyForwards'> {
   const buildConfig = tsConfig && resolveTsConfig(io, workspaceRoot, tsConfig);
   const compilerOptions = buildConfig ? readCompilerOptions(io, buildConfig) : {};
   const injected = injectedImports(compilerOptions);
@@ -179,10 +176,8 @@ export function createTypescriptNavigator(
     // Core builds workspace code for the browser.
     customConditions: [...(compilerOptions.customConditions ?? []), 'browser'],
     allowJs: true,
-    jsx: ts.JsxEmit.Preserve,
-    noLib: true,
   };
-  const host = compilerHost(io);
+  const host = resolutionHost(io);
   const resolver = (
     aliases: AliasMap = buildConfig ? readAliases(io, buildConfig) : {}
   ): Resolve => {
@@ -199,7 +194,7 @@ export function createTypescriptNavigator(
     return (specifier, fromFile) => {
       if (!isNonRelative(specifier)) {
         const resolved = lookUp(specifier, fromFile, BASE_OPTIONS);
-        return resolved ? inDiskCase(io, path.normalize(resolved.resolvedFileName)) : null;
+        return resolved ? path.normalize(resolved.resolvedFileName) : null;
       }
       // No app tsconfig compiles an installed file, so its bare imports resolve as a package's.
       const base = isInstalled(fromFile) ? BASE_OPTIONS : bareOptions;
@@ -217,7 +212,7 @@ export function createTypescriptNavigator(
       ) {
         return null;
       }
-      return inDiskCase(io, file);
+      return file;
     };
   };
 
@@ -226,14 +221,8 @@ export function createTypescriptNavigator(
     if (text === undefined) return [];
     const declaration = DECLARATION.test(file);
     const edges: ImportEdge[] = [];
-    const add = (specifier: string, typeOnly: boolean) => {
-      // A query (`?raw`) is the bundler's.
-      const asset = ASSET.test(specifier.replace(/\?.*$/, ''));
-      edges.push({
-        specifier,
-        kind: typeOnly || declaration ? 'type' : asset ? 'asset' : 'value',
-      });
-    };
+    const add = (specifier: string, typeOnly: boolean) =>
+      edges.push({ specifier, kind: typeOnly || declaration ? 'type' : 'value' });
 
     const lexed = tryLexSpecifiers(io, text, file);
     if (lexed) {

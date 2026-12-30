@@ -57,10 +57,10 @@ describe('workspace-graph golden', () => {
 
     expect(missing).toEqual([]);
     expect(extra).toEqual([
-      'libs/kit/index.ts: asset pkg-a/config.json -> null',
-      'libs/ui/index.ts: asset @org/kit/theme.json -> null',
-      'libs/ui/index.ts: asset pkg-a/config.json -> null',
-      'src/main.ts: asset pkg-a/styles.css -> null',
+      'libs/kit/index.ts: value pkg-a/config.json -> null',
+      'libs/ui/index.ts: value @org/kit/theme.json -> null',
+      'libs/ui/index.ts: value pkg-a/config.json -> null',
+      'src/main.ts: value pkg-a/styles.css -> null',
       'src/main.ts: value cjs-pkg -> null',
       'src/other.ts: type node -> null',
     ]);

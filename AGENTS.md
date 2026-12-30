@@ -7,8 +7,9 @@ its analyzer, built on the TypeScript compiler. ES modules only, Node 22 and new
 - `src/index.ts` - The entry point: `typescriptAnalyzer`, which takes the options and returns the
   function core calls
 - `src/navigator.ts` - Its `aliases`, `resolver` and `imports`
-- `src/analysis.ts` - Its `session`: the exports of a file, by binding
-- `src/tsconfig.ts`, `src/host.ts` - Reading a tsconfig, and the compiler host both halves use
+- `src/exports.ts` - Its `exports` and `onlyForwards`: what one file holds; core follows it into
+  other files
+- `src/tsconfig.ts`, `src/host.ts` - Reading a tsconfig, and what TypeScript reads the disk through
 - `src/file-reader.ts` - The disk, behind a port; specs use `__test-helpers__/memory-reader.ts`
 
 What an analyzer must answer is in core's `src/lib/domain/core/analyzer.contract.ts`. Core and
@@ -30,7 +31,9 @@ this package know each other only by it.
 
 The minor follows core's: 5.0.x goes with core 5.0.x. A new core minor changes the peer range
 (`~5.1.0` for 5.1) and the core dev dependency in one PR. Renovate leaves core alone for that reason.
-A release fails when its tag or the installed core is outside the peer range.
+A release fails when its tag or the installed core is outside the peer range. So a change that needs
+an unpublished core raises the peer range at once, and `pnpm add -D` that core, with the lockfile,
+before the release.
 
 A release is a pushed tag: `release.yml` takes the version from it (a prerelease goes to the `next`
 dist-tag) and stages the package on npm. The version in `package.json` is not kept up to date.

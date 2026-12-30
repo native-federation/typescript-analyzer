@@ -12,13 +12,13 @@ export function typescriptAnalyzer(
   } = {}
 ): (core: AnalyzerOptions) => Promise<ModuleAnalyzer> {
   return async ({ workspaceRoot }) => {
-    const [{ createTypescriptNavigator }, { createTypescriptAnalysis }] = await Promise.all([
+    const [{ createTypescriptNavigator }, { createTypescriptExports }] = await Promise.all([
       import('./navigator.js'),
-      import('./analysis.js'),
+      import('./exports.js'),
     ]);
     return {
       ...createTypescriptNavigator(diskReader, { workspaceRoot, tsConfig: options.tsConfig }),
-      ...createTypescriptAnalysis(diskReader),
+      ...createTypescriptExports(diskReader),
     };
   };
 }

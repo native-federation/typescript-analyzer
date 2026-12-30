@@ -7,8 +7,6 @@ export interface FileReader {
   isDirectory(path: string): boolean;
   readDir(path: string): string[];
   realpath(path: string): string;
-  /** `realpath`, in the case the disk has; the plain one keeps the case it was given. */
-  realpathNative(path: string): string;
 }
 
 function orElse<T>(read: () => T, fallback: T): T {
@@ -27,5 +25,4 @@ export const diskReader: FileReader = {
   isDirectory: path => orElse(() => statOf(path)?.isDirectory() ?? false, false),
   readDir: path => orElse(() => fs.readdirSync(path), []),
   realpath: path => orElse(() => fs.realpathSync(path), path),
-  realpathNative: path => orElse(() => fs.realpathSync.native(path), path),
 };

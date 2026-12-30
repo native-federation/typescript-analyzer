@@ -35,8 +35,7 @@ const fb = await federationBuilder.init({
 });
 ```
 
-It reads the aliases of a tsconfig, resolves specifiers, lists what a file imports, and tells which
-exports of two files are the same binding. TypeScript loads when core opens it, not on import.
+It reads the aliases of a tsconfig, resolves specifiers, and lists what a file imports and exports. TypeScript loads when core opens it, not on import.
 
 `tsConfig` is read against `workspaceRoot`, and one that does not exist fails the build. Without it,
 imports resolve through no `paths` or `baseUrl`, and none are added for JSX or helpers. The analyzer
@@ -63,7 +62,7 @@ If an installed package has both `x.ts` and `x.js`, it reads `x.ts`.
 
 ## Versions
 
-- **Core:** this package follows core's minor. Use 5.0.x with core 5.0.x, from 5.0.0-next.7.
+- **Core:** this package follows core's minor. Use 5.0.x with core 5.0.x, from 5.0.0-next.8.
 - **TypeScript:** 5.0 up to and including 6. Your workspace's copy is used when it is in that range
   ([why](docs/typescript-dependency.md)). A workspace on TypeScript 7 gets a second copy, for the
   analyzer only. The version of this package says nothing about TypeScript.

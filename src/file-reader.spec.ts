@@ -37,6 +37,4 @@ it('follows a link, and gives a missing path back', () => {
   fs.symlinkSync(at('dir'), at('link'), 'junction');
   expect(diskReader.realpath(at('link/a.ts'))).toBe(at('dir/a.ts'));
   expect(diskReader.realpath(at('missing'))).toBe(at('missing'));
-  expect(diskReader.realpathNative(at('link/a.ts'))).toBe(fs.realpathSync.native(at('dir/a.ts')));
-  expect(diskReader.realpathNative(at('missing'))).toBe(at('missing'));
 });

@@ -4,8 +4,6 @@ import type { FileReader } from '../file-reader.js';
 export interface MemoryReader extends FileReader {
   setFile(file: string, text: string): MemoryReader;
   setSymlink(link: string, target: string): MemoryReader;
-  /** The spelling on disk of a file asked for in another case, and so of the folders it is in. */
-  setDiskCase(file: string, spelling: string): MemoryReader;
   remove(file: string): void;
 }
 
@@ -13,7 +11,6 @@ export function createMemoryReader(): MemoryReader {
   const files = new Map<string, string>();
   const dirs = new Set<string>();
   const links = new Map<string, string>();
-  const diskCase = new Map<string, string>();
 
   const toKey = (p: string) => path.resolve(p).replace(/\\/g, '/');
   // Follows every link in the path, chained ones too.
@@ -25,19 +22,6 @@ export function createMemoryReader(): MemoryReader {
     return key;
   };
   const deref = (p: string) => realKey(toKey(p));
-  const onDisk = (key: string): string => {
-    const parts = key.split('/');
-    let [shared, spelled] = [0, parts];
-    for (const [asked, spelling] of diskCase) {
-      const askedParts = asked.split('/');
-      const differs = parts.findIndex((part, i) => part !== askedParts[i]);
-      const same = differs < 0 ? parts.length : differs;
-      if (same <= shared) continue;
-      shared = same;
-      spelled = [...spelling.split(/[\\/]/).slice(0, same), ...parts.slice(same)];
-    }
-    return path.normalize(spelled.join('/'));
-  };
 
   const reader: MemoryReader = {
     setFile(file, text) {
@@ -50,10 +34,6 @@ export function createMemoryReader(): MemoryReader {
     },
     setSymlink(link, target) {
       links.set(toKey(link), toKey(target));
-      return reader;
-    },
-    setDiskCase(file, spelling) {
-      diskCase.set(toKey(file), spelling);
       return reader;
     },
     remove: file => void files.delete(toKey(file)),
@@ -72,10 +52,6 @@ export function createMemoryReader(): MemoryReader {
       return [...new Set(inside.map(key => path.posix.basename(key)))];
     },
     realpath: deref,
-    realpathNative: file => {
-      const key = deref(file);
-      return files.has(key) || dirs.has(key) ? onDisk(key) : file;
-    },
   };
   return reader;
 }
