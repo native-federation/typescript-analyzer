@@ -6,7 +6,7 @@ import type {
   AnalyzerOptions,
   ImportEdge,
   ModuleAnalyzer,
-  ResolveScope,
+  Resolve,
 } from '@softarc/native-federation/internal';
 import type { FileReader } from './file-reader.js';
 import { BASE_OPTIONS, compilerHost, inDiskCase, readOrUndefined } from './host.js';
@@ -181,51 +181,45 @@ export function createTypescriptNavigator(
     noLib: true,
   };
   const host = compilerHost(io);
-  // TypeScript's cache does not look at a lookup's options. Within one folder a name always has the
-  // same ones, so only the answers it passes on to other folders are turned off. `file => file` keeps
-  // two spellings of one folder apart on a case-insensitive disk.
-  const caches = new WeakMap<ResolveScope, ts.ModuleResolutionCache>();
-  const lookUp = (
-    specifier: string,
-    fromFile: string,
-    options: ts.CompilerOptions,
-    scope: ResolveScope
-  ): ts.ResolvedModuleFull | undefined => {
-    let cache = caches.get(scope);
-    if (!cache) {
-      cache = {
-        ...ts.createModuleResolutionCache('/', file => file),
-        getFromNonRelativeNameCache: () => undefined,
-      };
-      caches.set(scope, cache);
-    }
-    return ts.resolveModuleName(specifier, fromFile, options, host, cache).resolvedModule;
-  };
-  const resolve = (specifier: string, fromFile: string, scope: ResolveScope): string | null => {
-    if (!isNonRelative(specifier)) {
-      const resolved = lookUp(specifier, fromFile, BASE_OPTIONS, scope);
-      return resolved ? inDiskCase(io, path.normalize(resolved.resolvedFileName)) : null;
-    }
-    // No app tsconfig compiles an installed file, so its bare imports resolve as a package's.
-    const base = isInstalled(fromFile) ? BASE_OPTIONS : bareOptions;
-    const options = { ...base, paths: scope.aliases as ts.MapLike<string[]> };
-    const resolved = lookUp(specifier, fromFile, options, scope);
-    if (!resolved) return null;
-    const file = path.normalize(resolved.resolvedFileName);
-    // A package importing its own name resolves without the external flag, while TypeScript 5.0
-    // sets it on a package.json `imports` (`#x`) target, which is always the importer's own file.
-    const external = resolved.isExternalLibraryImport && !specifier.startsWith('#');
-    if (
-      (external || isInstalled(file)) &&
-      (isInOwnPackage(specifier, file) ||
-        !aliasTargets(specifier, scope.aliases).some(target => isUnderTarget(file, target)))
-    ) {
-      return null;
-    }
-    return inDiskCase(io, file);
+  const resolver = (
+    aliases: AliasMap = buildConfig ? readAliases(io, buildConfig) : {}
+  ): Resolve => {
+    // TypeScript's cache does not look at a lookup's options. Within one folder a name always has the
+    // same ones, so only the answers it passes on to other folders are turned off. `file => file`
+    // keeps two spellings of one folder apart on a case-insensitive disk.
+    const cache: ts.ModuleResolutionCache = {
+      ...ts.createModuleResolutionCache('/', file => file),
+      getFromNonRelativeNameCache: () => undefined,
+    };
+    const lookUp = (specifier: string, fromFile: string, options: ts.CompilerOptions) =>
+      ts.resolveModuleName(specifier, fromFile, options, host, cache).resolvedModule;
+
+    return (specifier, fromFile) => {
+      if (!isNonRelative(specifier)) {
+        const resolved = lookUp(specifier, fromFile, BASE_OPTIONS);
+        return resolved ? inDiskCase(io, path.normalize(resolved.resolvedFileName)) : null;
+      }
+      // No app tsconfig compiles an installed file, so its bare imports resolve as a package's.
+      const base = isInstalled(fromFile) ? BASE_OPTIONS : bareOptions;
+      const options = { ...base, paths: aliases as ts.MapLike<string[]> };
+      const resolved = lookUp(specifier, fromFile, options);
+      if (!resolved) return null;
+      const file = path.normalize(resolved.resolvedFileName);
+      // A package importing its own name resolves without the external flag, while TypeScript 5.0
+      // sets it on a package.json `imports` (`#x`) target, which is always the importer's own file.
+      const external = resolved.isExternalLibraryImport && !specifier.startsWith('#');
+      if (
+        (external || isInstalled(file)) &&
+        (isInOwnPackage(specifier, file) ||
+          !aliasTargets(specifier, aliases).some(target => isUnderTarget(file, target)))
+      ) {
+        return null;
+      }
+      return inDiskCase(io, file);
+    };
   };
 
-  const imports = (file: string, scope: ResolveScope): readonly ImportEdge[] => {
+  const imports = (file: string): readonly ImportEdge[] => {
     const text = readOrUndefined(io, file);
     if (text === undefined) return [];
     const declaration = DECLARATION.test(file);
@@ -235,8 +229,7 @@ export function createTypescriptNavigator(
       const asset = ASSET.test(specifier.replace(/\?.*$/, ''));
       edges.push({
         specifier,
-        file: resolve(specifier, file, scope),
-        kind: asset ? 'asset' : typeOnly || declaration ? 'type' : 'value',
+        kind: typeOnly || declaration ? 'type' : asset ? 'asset' : 'value',
       });
     };
 
@@ -273,8 +266,8 @@ export function createTypescriptNavigator(
   };
 
   return {
-    aliases: (file = buildConfig) => (file ? readAliases(io, file) : {}),
-    resolve,
+    aliases: file => readAliases(io, file),
+    resolver,
     imports,
   };
 }

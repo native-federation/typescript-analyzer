@@ -24,8 +24,9 @@
 - A bare import resolves with the conditions of a bundler, whatever `moduleResolution` says: under
   `nodenext` a CommonJS importer takes the `require` file of `#x`, while the bundler builds the
   `import` one.
-- An alias to a package's own files or its `@types` still means that package, so `resolve` answers
-  `null`. One that gives an installed file another name (`react` to `preact/compat`) answers the file.
+- An alias to a package's own files or its `@types` still means that package, so a resolver
+  answers `null`. One that gives an installed file another name (`react` to `preact/compat`) answers
+  the file.
 - The analysis keeps the files of its last program, for every session it opens: a file whose text is
   unchanged is not parsed or bound again, except one declaring an ambient module.
 

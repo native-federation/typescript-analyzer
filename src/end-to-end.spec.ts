@@ -253,9 +253,9 @@ it('spells a file imported in another case as on disk', async ({ skip }) => {
   const analyzer = await typescriptAnalyzer()({ workspaceRoot: root });
   const app = path.join(root, 'src/app.tsx');
   const value = path.join(root, 'libs/a/value.ts');
-  const scope = { aliases: { '@org/*': [path.join(root, 'LIBS/*')] } };
-  expect(analyzer.resolve('../Libs/A/Value', app, scope)).toBe(value);
-  expect(analyzer.resolve('@org/A/value', app, scope)).toBe(value);
+  const resolve = analyzer.resolver({ '@org/*': [path.join(root, 'LIBS/*')] });
+  expect(resolve('../Libs/A/Value', app)).toBe(value);
+  expect(resolve('@org/A/value', app)).toBe(value);
 });
 
 it('shares the mappings a tsconfig spells in another case than the disk', async ({ skip }) => {
@@ -282,10 +282,10 @@ it("keeps a link's name in the path of a file behind it", async () => {
   fs.symlinkSync(path.join(root, 'libs'), path.join(root, 'linked'), 'junction');
   const analyzer = await typescriptAnalyzer()({ workspaceRoot: root });
   const app = path.join(root, 'src/app.tsx');
-  const scope = { aliases: { '@org/*': [path.join(root, 'linked/*')] } };
+  const resolve = analyzer.resolver({ '@org/*': [path.join(root, 'linked/*')] });
   const value = path.join(root, 'linked/a/value.ts');
-  expect(analyzer.resolve('../linked/a/value', app, scope)).toBe(value);
-  expect(analyzer.resolve('@org/a/value', app, scope)).toBe(value);
+  expect(resolve('../linked/a/value', app)).toBe(value);
+  expect(resolve('@org/a/value', app)).toBe(value);
 });
 
 it('fails a build that passes the analyzer uncalled', async () => {

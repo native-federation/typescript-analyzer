@@ -9,7 +9,6 @@ import type { ImportEdge } from '@softarc/native-federation/internal';
 const ROOT = path.resolve('/ws');
 const f = (p: string) => path.join(ROOT, p);
 const TSCONFIG = f('tsconfig.json');
-const NONE = { aliases: {} };
 
 const context = (overrides: { tsConfig?: string } = {}) => ({
   workspaceRoot: ROOT,
@@ -20,7 +19,7 @@ const withCompilerOptions = (io: MemoryReader, compilerOptions: object) =>
   io.setFile(TSCONFIG, JSON.stringify({ compilerOptions }));
 
 function edgesOf(io: MemoryReader, file: string, ctx = context()): ImportEdge[] {
-  return [...createTypescriptNavigator(io, ctx).imports(f(file), NONE)];
+  return [...createTypescriptNavigator(io, ctx).imports(f(file))];
 }
 
 const kinds = (edges: readonly ImportEdge[]) => edges.map(e => `${e.kind} ${e.specifier}`);
@@ -117,13 +116,21 @@ describe('createTypescriptNavigator: imports', () => {
     ]);
   });
 
+  // Core follows an asset that is really a script, and a type import must not be followed.
+  it('marks a type import of a stylesheet as a type edge', () => {
+    const io = createMemoryReader().setFile(
+      f('a.ts'),
+      `import type { T } from './button.css'; import './button.css';`
+    );
+    expect(kinds(edgesOf(io, 'a.ts'))).toEqual(['type ./button.css', 'asset ./button.css']);
+  });
+
   it('lists `/// <reference>` directives as type edges', () => {
-    const io = createMemoryReader()
-      .setFile(f('a.ts'), `/// <reference path="globals.d.ts" />\nexport const a = 1;`)
-      .setFile(f('globals.d.ts'), `declare const g: number;`);
-    expect(edgesOf(io, 'a.ts')).toEqual([
-      { specifier: './globals.d.ts', file: f('globals.d.ts'), kind: 'type' },
-    ]);
+    const io = createMemoryReader().setFile(
+      f('a.ts'),
+      `/// <reference path="globals.d.ts" />\nexport const a = 1;`
+    );
+    expect(edgesOf(io, 'a.ts')).toEqual([{ specifier: './globals.d.ts', kind: 'type' }]);
   });
 
   it('reports react/jsx-runtime for a file with JSX under jsx: react-jsx', () => {
@@ -196,12 +203,12 @@ describe('createTypescriptNavigator: imports', () => {
   });
 
   // A declaration file is dropped by the compile, so nothing it imports runs.
-  it('marks every script edge of a declaration file as a type edge', () => {
+  it('marks every edge of a declaration file as a type edge', () => {
     const io = createMemoryReader().setFile(
       f('a.d.ts'),
       `import { X } from 'pkg'; export * from './b'; import './theme.css';`
     );
-    expect(kinds(edgesOf(io, 'a.d.ts'))).toEqual(['type pkg', 'type ./b', 'asset ./theme.css']);
+    expect(kinds(edgesOf(io, 'a.d.ts'))).toEqual(['type pkg', 'type ./b', 'type ./theme.css']);
   });
 
   // Generated code nests one level per item, deeper than the call stack.
@@ -241,26 +248,12 @@ describe('createTypescriptNavigator: imports', () => {
     expect(() => edgesOf(io, 'a.ts')).toThrow(`Could not read ${f('a.ts')}: EACCES`);
   });
 
-  it('reads the file again on each call, also in one scope', () => {
+  it('reads the file again on each call', () => {
     const io = createMemoryReader().setFile(f('a.ts'), `import 'one';`);
     const navigator = createTypescriptNavigator(io, context());
-    expect(kinds(navigator.imports(f('a.ts'), NONE))).toEqual(['value one']);
+    expect(kinds(navigator.imports(f('a.ts')))).toEqual(['value one']);
     io.setFile(f('a.ts'), `import 'two';`);
-    expect(kinds(navigator.imports(f('a.ts'), NONE))).toEqual(['value two']);
-  });
-
-  it('gives every edge the file resolve() answers', () => {
-    const io = createMemoryReader()
-      .setFile(f('a.ts'), `import './b'; import '@org/ui'; import 'pkg'; import './gone';`)
-      .setFile(f('b.ts'), '')
-      .setFile(f('libs/ui/index.ts'), '');
-    const navigator = createTypescriptNavigator(io, context());
-    const scope = { aliases: { '@org/ui': [f('libs/ui/index.ts')] } };
-    const edges = navigator.imports(f('a.ts'), scope);
-    expect(edges.map(e => e.file)).toEqual([f('b.ts'), f('libs/ui/index.ts'), null, null]);
-    for (const edge of edges) {
-      expect(edge.file).toBe(navigator.resolve(edge.specifier, f('a.ts'), scope));
-    }
+    expect(kinds(navigator.imports(f('a.ts')))).toEqual(['value two']);
   });
 });
 
@@ -307,14 +300,12 @@ describe('createTypescriptNavigator: imports of an installed JavaScript file', (
     expect(kinds(edgesOf(io, 'node_modules/ui/index.js'))).toEqual(['value dep']);
   });
 
-  it('gives each edge its file and kind', () => {
-    const io = createMemoryReader()
-      .setFile(f(`${PKG}/a.js`), `import './b'; import './theme.css'; import 'dep';`)
-      .setFile(f(`${PKG}/b.js`), '');
-    expect(edgesOf(io, `${PKG}/a.js`)).toEqual([
-      { specifier: './b', file: f(`${PKG}/b.js`), kind: 'value' },
-      { specifier: './theme.css', file: null, kind: 'asset' },
-      { specifier: 'dep', file: null, kind: 'value' },
+  it('gives each edge its kind', () => {
+    const text = `import './b'; import './theme.css'; import 'dep';`;
+    expect(edgesOfText(`${PKG}/a.js`, text)).toEqual([
+      'value ./b',
+      'asset ./theme.css',
+      'value dep',
     ]);
   });
 
@@ -324,20 +315,40 @@ describe('createTypescriptNavigator: imports of an installed JavaScript file', (
   });
 });
 
-describe('createTypescriptNavigator: resolve', () => {
+describe('createTypescriptNavigator: resolver', () => {
+  it('answers null for a missing file and for a package that is not installed', () => {
+    const resolve = createTypescriptNavigator(createMemoryReader(), context()).resolver();
+    expect(resolve('./gone', f('a.ts'))).toBeNull();
+    expect(resolve('pkg', f('a.ts'))).toBeNull();
+  });
+
+  it('resolves through the aliases of the build, none without a tsConfig, unless given others', () => {
+    const io = withCompilerOptions(createMemoryReader(), { paths: { '@a': ['a/index.ts'] } })
+      .setFile(f('a/index.ts'), '')
+      .setFile(f('b/index.ts'), '');
+    const build = createTypescriptNavigator(io, context({ tsConfig: 'tsconfig.json' }));
+    expect(build.resolver()('@a', f('x.ts'))).toBe(f('a/index.ts'));
+    expect(build.resolver({})('@a', f('x.ts'))).toBeNull();
+    const other = build.resolver({ '@b': [f('b/index.ts')] });
+    expect(other('@b', f('x.ts'))).toBe(f('b/index.ts'));
+    expect(other('@a', f('x.ts'))).toBeNull();
+
+    expect(createTypescriptNavigator(io, context()).resolver()('@a', f('x.ts'))).toBeNull();
+  });
+
   it('answers null for a bare specifier no alias matches, though it is installed', () => {
     const io = createMemoryReader()
       .setFile(f('node_modules/pkg/package.json'), JSON.stringify({ name: 'pkg', main: 'i.js' }))
       .setFile(f('node_modules/pkg/i.js'), '');
-    expect(createTypescriptNavigator(io, context()).resolve('pkg', f('a.ts'), NONE)).toBeNull();
+    expect(createTypescriptNavigator(io, context()).resolver()('pkg', f('a.ts'))).toBeNull();
   });
 
-  it('resolves through a wildcard alias of the scope', () => {
+  it('resolves through a wildcard alias', () => {
     const io = createMemoryReader().setFile(f('libs/ui/src/index.ts'), '');
-    const scope = { aliases: { '@org/*': [f('libs/*/src')] } };
-    expect(createTypescriptNavigator(io, context()).resolve('@org/ui', f('a.ts'), scope)).toBe(
-      f('libs/ui/src/index.ts')
-    );
+    const resolve = createTypescriptNavigator(io, context()).resolver({
+      '@org/*': [f('libs/*/src')],
+    });
+    expect(resolve('@org/ui', f('a.ts'))).toBe(f('libs/ui/src/index.ts'));
   });
 
   it('answers null for a package an alias pattern matches but no alias target holds', () => {
@@ -345,10 +356,9 @@ describe('createTypescriptNavigator: resolve', () => {
       .setFile(f('libs/ui/index.ts'), '')
       .setFile(f('node_modules/@org/ds/package.json'), JSON.stringify({ name: '@org/ds' }))
       .setFile(f('node_modules/@org/ds/index.js'), '');
-    const navigator = createTypescriptNavigator(io, context());
-    const scope = { aliases: { '@org/*': [f('libs/*')] } };
-    expect(navigator.resolve('@org/ds', f('a.ts'), scope)).toBeNull();
-    expect(navigator.resolve('@org/ui', f('a.ts'), scope)).toBe(f('libs/ui/index.ts'));
+    const resolve = createTypescriptNavigator(io, context()).resolver({ '@org/*': [f('libs/*')] });
+    expect(resolve('@org/ds', f('a.ts'))).toBeNull();
+    expect(resolve('@org/ui', f('a.ts'))).toBe(f('libs/ui/index.ts'));
   });
 
   it('answers null for an installed package under a catch-all alias', () => {
@@ -356,10 +366,9 @@ describe('createTypescriptNavigator: resolve', () => {
       .setFile(f('src/app/x.ts'), '')
       .setFile(f('node_modules/rxjs/package.json'), JSON.stringify({ name: 'rxjs' }))
       .setFile(f('node_modules/rxjs/index.js'), '');
-    const navigator = createTypescriptNavigator(io, context());
-    const scope = { aliases: { '*': [f('src/*')] } };
-    expect(navigator.resolve('rxjs', f('a.ts'), scope)).toBeNull();
-    expect(navigator.resolve('app/x', f('a.ts'), scope)).toBe(f('src/app/x.ts'));
+    const resolve = createTypescriptNavigator(io, context()).resolver({ '*': [f('src/*')] });
+    expect(resolve('rxjs', f('a.ts'))).toBeNull();
+    expect(resolve('app/x', f('a.ts'))).toBe(f('src/app/x.ts'));
   });
 
   it('answers null for a package that imports its own name', () => {
@@ -374,7 +383,7 @@ describe('createTypescriptNavigator: resolve', () => {
       .setFile(f('node_modules/react/index.js'), '')
       .setFile(f('node_modules/react/rt.js'), '');
     expect(
-      createTypescriptNavigator(io, context()).resolve('react', f('node_modules/react/rt.js'), NONE)
+      createTypescriptNavigator(io, context()).resolver()('react', f('node_modules/react/rt.js'))
     ).toBeNull();
   });
 
@@ -392,18 +401,19 @@ describe('createTypescriptNavigator: resolve', () => {
     ],
   ])("answers null for %s behind an alias to %s, the package's own file", (name, target, file) => {
     const io = createMemoryReader().setFile(f(file), '');
-    const scope = { aliases: { [name]: [f(target)] } };
-    expect(createTypescriptNavigator(io, context()).resolve(name, f('a.ts'), scope)).toBeNull();
+    const resolve = createTypescriptNavigator(io, context()).resolver({ [name]: [f(target)] });
+    expect(resolve(name, f('a.ts'))).toBeNull();
   });
 
   it('answers null for installed packages under an alias into node_modules', () => {
     const io = createMemoryReader()
       .setFile(f('node_modules/rxjs/index.js'), '')
       .setFile(f('node_modules/@org/ds/index.js'), '');
-    const navigator = createTypescriptNavigator(io, context());
-    const scope = { aliases: { '*': [f('node_modules/*')] } };
-    expect(navigator.resolve('rxjs', f('a.ts'), scope)).toBeNull();
-    expect(navigator.resolve('@org/ds', f('a.ts'), scope)).toBeNull();
+    const resolve = createTypescriptNavigator(io, context()).resolver({
+      '*': [f('node_modules/*')],
+    });
+    expect(resolve('rxjs', f('a.ts'))).toBeNull();
+    expect(resolve('@org/ds', f('a.ts'))).toBeNull();
   });
 
   it.each([
@@ -417,16 +427,16 @@ describe('createTypescriptNavigator: resolve', () => {
     ],
   ])('resolves %s behind an alias to %s, another package, to that file', (name, target, file) => {
     const io = createMemoryReader().setFile(f(file), '');
-    const scope = { aliases: { [name]: [f(target)] } };
-    expect(createTypescriptNavigator(io, context()).resolve(name, f('a.ts'), scope)).toBe(f(file));
+    const resolve = createTypescriptNavigator(io, context()).resolver({ [name]: [f(target)] });
+    expect(resolve(name, f('a.ts'))).toBe(f(file));
   });
 
   it('resolves a bare specifier against the baseUrl of tsConfig', () => {
     const io = withCompilerOptions(createMemoryReader().setFile(f('src/app/x.ts'), ''), {
       baseUrl: '.',
     });
-    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
-    expect(navigator.resolve('src/app/x', f('src/main.ts'), NONE)).toBe(f('src/app/x.ts'));
+    const resolve = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG })).resolver();
+    expect(resolve('src/app/x', f('src/main.ts'))).toBe(f('src/app/x.ts'));
   });
 
   // No tsconfig of the app compiles an installed file, so the app's baseUrl does not apply there.
@@ -438,9 +448,9 @@ describe('createTypescriptNavigator: resolve', () => {
         .setFile(f('node_modules/pkg/index.js'), "import 'utils';"),
       { baseUrl: 'src' }
     );
-    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
-    expect(navigator.resolve('utils', f('node_modules/pkg/index.js'), NONE)).toBeNull();
-    expect(navigator.resolve('utils', f('src/main.ts'), NONE)).toBe(f('src/utils/index.ts'));
+    const resolve = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG })).resolver();
+    expect(resolve('utils', f('node_modules/pkg/index.js'))).toBeNull();
+    expect(resolve('utils', f('src/main.ts'))).toBe(f('src/utils/index.ts'));
   });
 
   it('resolves a package.json imports specifier', () => {
@@ -450,8 +460,8 @@ describe('createTypescriptNavigator: resolve', () => {
         .setFile(f('src/lib/x.ts'), ''),
       { module: 'esnext', moduleResolution: 'bundler' }
     );
-    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
-    expect(navigator.resolve('#lib', f('src/main.ts'), NONE)).toBe(f('src/lib/x.ts'));
+    const resolve = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG })).resolver();
+    expect(resolve('#lib', f('src/main.ts'))).toBe(f('src/lib/x.ts'));
   });
 
   // The bundler takes the ES module, whatever the compiler emits.
@@ -468,8 +478,8 @@ describe('createTypescriptNavigator: resolve', () => {
       )
       .setFile(f('src/x.cts'), '')
       .setFile(f('src/x.mts'), '');
-    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
-    expect(navigator.resolve('#x', f('src/main.ts'), NONE)).toBe(f('src/x.mts'));
+    const resolve = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG })).resolver();
+    expect(resolve('#x', f('src/main.ts'))).toBe(f('src/x.mts'));
   });
 
   it.each([
@@ -483,9 +493,7 @@ describe('createTypescriptNavigator: resolve', () => {
   ])('resolves %s to %s, with %j beside it', (specifier, file, beside) => {
     const io = createMemoryReader();
     for (const name of [file, ...beside]) io.setFile(f(name), '');
-    expect(createTypescriptNavigator(io, context()).resolve(specifier, f('a.ts'), NONE)).toBe(
-      f(file)
-    );
+    expect(createTypescriptNavigator(io, context()).resolver()(specifier, f('a.ts'))).toBe(f(file));
   });
 
   // Core follows it to the script, for every analyzer alike.
@@ -496,7 +504,7 @@ describe('createTypescriptNavigator: resolve', () => {
     ['./lib.cjs', 'lib.cjs', 'lib.d.cts'],
   ])('names for %s the declaration file beside the script %s', (specifier, script, declaration) => {
     const io = createMemoryReader().setFile(f(script), '').setFile(f(declaration), '');
-    expect(createTypescriptNavigator(io, context()).resolve(specifier, f('a.ts'), NONE)).toBe(
+    expect(createTypescriptNavigator(io, context()).resolver()(specifier, f('a.ts'))).toBe(
       f(declaration)
     );
   });
@@ -507,14 +515,12 @@ describe('createTypescriptNavigator: resolve', () => {
       .setFile(f('dist/lib/package.json'), JSON.stringify({ typings: './index.d.ts' }))
       .setFile(f('dist/lib/index.d.ts'), '')
       .setFile(f('dist/lib/sub/index.d.ts'), '');
-    const navigator = createTypescriptNavigator(io, context());
-    const scope = {
-      aliases: { '@org/lib': [f('dist/lib')], '@org/lib/*': [f('dist/lib/*')] },
-    };
-    expect(navigator.resolve('@org/lib', f('src/a.ts'), scope)).toBe(f('dist/lib/index.d.ts'));
-    expect(navigator.resolve('@org/lib/sub', f('src/a.ts'), scope)).toBe(
-      f('dist/lib/sub/index.d.ts')
-    );
+    const resolve = createTypescriptNavigator(io, context()).resolver({
+      '@org/lib': [f('dist/lib')],
+      '@org/lib/*': [f('dist/lib/*')],
+    });
+    expect(resolve('@org/lib', f('src/a.ts'))).toBe(f('dist/lib/index.d.ts'));
+    expect(resolve('@org/lib/sub', f('src/a.ts'))).toBe(f('dist/lib/sub/index.d.ts'));
   });
 
   it.each([
@@ -525,12 +531,12 @@ describe('createTypescriptNavigator: resolve', () => {
       .setFile(f('libs/value.ts'), '')
       .setDiskCase(f('libs/value.ts'), f('Libs/Value.ts'));
     const navigator = createTypescriptNavigator(io, context());
-    expect(navigator.resolve(specifier, f('a.ts'), { aliases })).toBe(f('Libs/Value.ts'));
+    expect(navigator.resolver(aliases)(specifier, f('a.ts'))).toBe(f('Libs/Value.ts'));
   });
 
   it('resolves from a file that does not exist', () => {
     const io = createMemoryReader().setFile(f('lib/index.ts'), '');
-    expect(createTypescriptNavigator(io, context()).resolve('./lib', f('__none__.ts'), NONE)).toBe(
+    expect(createTypescriptNavigator(io, context()).resolver()('./lib', f('__none__.ts'))).toBe(
       f('lib/index.ts')
     );
   });
@@ -544,33 +550,39 @@ describe('typescriptAnalyzer', () => {
     );
   });
 
-  it('reads the aliases of the build, none without a tsConfig, and those of any other tsconfig', () => {
+  it('reads the aliases of any tsconfig', () => {
     const io = withCompilerOptions(createMemoryReader(), { paths: { '@a': ['a/index.ts'] } });
-    const build = createTypescriptNavigator(io, context({ tsConfig: 'tsconfig.json' }));
-    expect(build.aliases()).toEqual({ '@a': [f('a/index.ts')] });
-
     const navigator = createTypescriptNavigator(io, context());
-    expect(navigator.aliases()).toEqual({});
     expect(navigator.aliases(TSCONFIG)).toEqual({ '@a': [f('a/index.ts')] });
     expect(() => navigator.aliases(f('missing.json'))).toThrow(/Could not parse .*missing\.json/);
   });
 });
 
 describe('createTypescriptNavigator: repeated lookups', () => {
-  it.each(['./x', 'lib'])('asks the disk once per scope for %s, and again in a new one', name => {
+  it.each(['./x', 'lib'])('asks the disk once per resolver for %s, again in a new one', name => {
     const io = createMemoryReader().setFile(f('x/index.ts'), '');
     const isFile = vi.spyOn(io, 'isFile');
     const navigator = createTypescriptNavigator(io, context());
     const aliases = { lib: [f('x')] };
-    const scope = { aliases };
-    expect(navigator.resolve(name, f('a.ts'), scope)).toBe(f('x/index.ts'));
+    const resolve = navigator.resolver(aliases);
+    expect(resolve(name, f('a.ts'))).toBe(f('x/index.ts'));
 
     isFile.mockClear();
-    navigator.resolve(name, f('a.ts'), scope);
+    resolve(name, f('a.ts'));
     expect(isFile).not.toHaveBeenCalled();
 
     io.setFile(f('x.ts'), '');
-    expect(navigator.resolve(name, f('a.ts'), { aliases })).toBe(f('x.ts'));
+    expect(navigator.resolver(aliases)(name, f('a.ts'))).toBe(f('x.ts'));
+  });
+
+  it('reads the aliases of the build again for a new resolver', () => {
+    const io = createMemoryReader().setFile(f('a.ts'), '').setFile(f('b.ts'), '');
+    withCompilerOptions(io, { paths: { '@lib': ['a.ts'] } });
+    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
+    expect(navigator.resolver()('@lib', f('main.ts'))).toBe(f('a.ts'));
+
+    withCompilerOptions(io, { paths: { '@lib': ['b.ts'] } });
+    expect(navigator.resolver()('@lib', f('main.ts'))).toBe(f('b.ts'));
   });
 
   // `#x` is the package's own import. Under `node` resolution the app has no such import, but
@@ -580,11 +592,10 @@ describe('createTypescriptNavigator: repeated lookups', () => {
     const io = withCompilerOptions(createMemoryReader(), { moduleResolution: 'node' })
       .setFile(f('node_modules/pkg/package.json'), '{"name":"pkg","imports":{"#x":"lib"}}')
       .setFile(f('libs/lib/index.ts'), '');
-    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
-    const scope = { aliases: { lib: [f('libs/lib')] } };
-    expect(navigator.resolve('#x', f('node_modules/pkg/index.js'), scope)).toBe(
-      f('libs/lib/index.ts')
-    );
-    expect(navigator.resolve('#x', f('app/main.ts'), scope)).toBeNull();
+    const resolve = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG })).resolver({
+      lib: [f('libs/lib')],
+    });
+    expect(resolve('#x', f('node_modules/pkg/index.js'))).toBe(f('libs/lib/index.ts'));
+    expect(resolve('#x', f('app/main.ts'))).toBeNull();
   });
 });
