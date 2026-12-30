@@ -23,7 +23,8 @@
   `error` on TypeScript 5.0-5.4.
 - A bare import resolves with the conditions of a bundler, whatever `moduleResolution` says: under
   `nodenext` a CommonJS importer takes the `require` file of `#x`, while the bundler builds the
-  `import` one.
+  `import` one. In workspace code the condition `browser` holds too, beside the tsconfig's own
+  `customConditions`: core builds that code for the browser.
 - An alias to a package's own files or its `@types` still means that package, so a resolver
   answers `null`. One that gives an installed file another name (`react` to `preact/compat`) answers
   the file.
