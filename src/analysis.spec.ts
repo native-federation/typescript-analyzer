@@ -9,14 +9,12 @@ import type { AliasMap } from '@softarc/native-federation/internal';
 const ROOT = path.resolve('/lib');
 const f = (p: string) => path.join(ROOT, p);
 
-// A session over the navigator's resolve, bound to `aliases` the way core binds it.
+// A session over a resolver of the navigator, given `aliases` as core gives them.
 function sessionOf(io: MemoryReader, roots: string[], aliases: AliasMap = {}) {
   const navigator = createTypescriptNavigator(io, {
     workspaceRoot: ROOT,
   });
-  return createTypescriptAnalysis(io).session(roots.map(f), (specifier, fromFile) =>
-    navigator.resolve(specifier, fromFile, { aliases })
-  );
+  return createTypescriptAnalysis(io).session(roots.map(f), navigator.resolver(aliases));
 }
 
 const names = (surface: ReadonlyMap<string, string> | null) => surface && [...surface.keys()];
@@ -423,10 +421,7 @@ describe('parsed files shared across sessions', () => {
     });
     const analysis = createTypescriptAnalysis(io, parse);
     return {
-      open: (roots: string[]) =>
-        analysis.session(roots.map(f), (specifier, fromFile) =>
-          navigator.resolve(specifier, fromFile, { aliases })
-        ),
+      open: (roots: string[]) => analysis.session(roots.map(f), navigator.resolver(aliases)),
       parsed: (file: string) => parsed(f(file)),
       total,
     };

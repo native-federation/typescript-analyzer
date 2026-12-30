@@ -13,7 +13,7 @@ import { diskReader } from './file-reader.js';
 import type { ImportEdge } from '@softarc/native-federation/internal';
 import { fileURLToPath } from 'url';
 
-type Edge = Omit<ImportEdge, 'kind'>;
+type Edge = Pick<ImportEdge, 'specifier'> & { file: string | null };
 const golden = JSON.parse(
   fs.readFileSync(
     fileURLToPath(new URL('./__test-helpers__/goldens/workspace-graph.json', import.meta.url)),
@@ -40,13 +40,14 @@ describe('workspace-graph golden', () => {
 
   it('reports sheriff’s edges per file, plus require(), asset and directive edges', () => {
     const rel = relativeTo(root);
-    const scope = { aliases: navigator.aliases(path.join(root, 'tsconfig.json')) };
+    const resolve = navigator.resolver();
     const missing: string[] = [];
     const extra: string[] = [];
     for (const [file, edges] of Object.entries(golden)) {
-      const actual = navigator
-        .imports(path.join(root, file), scope)
-        .map(e => ({ ...e, file: e.file && rel(e.file) }));
+      const actual = navigator.imports(path.join(root, file)).map(e => {
+        const target = resolve(e.specifier, path.join(root, file));
+        return { ...e, file: target && rel(target) };
+      });
       const actualKeys = new Set(actual.map(key));
       const goldenKeys = new Set(edges.map(key));
       for (const e of edges) if (!actualKeys.has(key(e))) missing.push(`${file}: ${key(e)}`);

@@ -21,10 +21,7 @@ function carries(files: Record<string, string>, deep: string): boolean {
   const navigator = createTypescriptNavigator(io, {
     workspaceRoot: LIB,
   });
-  const scope = { aliases: {} };
-  const session = createTypescriptAnalysis(io).session([f('index.ts')], (specifier, fromFile) =>
-    navigator.resolve(specifier, fromFile, scope)
-  );
+  const session = createTypescriptAnalysis(io).session([f('index.ts')], navigator.resolver({}));
   const names = session.exports(f(deep), { complete: true });
   const barrel = session.exports(f('index.ts'), { complete: false });
   return !!names?.size && [...names].every(([name, id]) => barrel?.get(name) === id);

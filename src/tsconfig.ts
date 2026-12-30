@@ -63,7 +63,7 @@ export function readCompilerOptions(io: FileReader, tsConfigPath: string): ts.Co
   return options;
 }
 
-// Core compares a target by case with the files `resolve` answers. What does not exist stays as it is.
+// Core compares a target by case with the files a resolver answers. What does not exist stays as it is.
 function targetOnDisk(io: FileReader, target: string): string {
   const star = target.indexOf('*');
   if (star >= 0) {

@@ -6,7 +6,7 @@ its analyzer, built on the TypeScript compiler. ES modules only, Node 22 and new
 
 - `src/index.ts` - The entry point: `typescriptAnalyzer`, which takes the options and returns the
   function core calls
-- `src/navigator.ts` - Its `aliases`, `resolve` and `imports`
+- `src/navigator.ts` - Its `aliases`, `resolver` and `imports`
 - `src/analysis.ts` - Its `session`: the exports of a file, by binding
 - `src/tsconfig.ts`, `src/host.ts` - Reading a tsconfig, and the compiler host both halves use
 - `src/file-reader.ts` - The disk, behind a port; specs use `__test-helpers__/memory-reader.ts`

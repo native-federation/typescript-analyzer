@@ -226,7 +226,7 @@ describe('readAliases', () => {
       expect(readAliases(io, TSCONFIG)).toEqual({ '@app/*': [path.join(ROOT, 'src/*')] });
     });
 
-    // Core compares the targets with the files `resolve` answers, by case.
+    // Core compares the targets with the files a resolver answers, by case.
     it('spells a target as on disk, as far as it exists', () => {
       const io = writeTsConfig({
         '@file': ['LIBS/a/INDEX.ts'],

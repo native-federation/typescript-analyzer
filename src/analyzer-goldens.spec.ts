@@ -21,7 +21,7 @@ import type {
   BindingId,
   ImportEdge,
   ModuleAnalyzer,
-  ResolveScope,
+  Resolve,
 } from '@softarc/native-federation/internal';
 import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
 
@@ -35,13 +35,14 @@ const readGolden = (name: string): unknown =>
 function reachable(
   navigator: Pick<ModuleAnalyzer, 'imports'>,
   roots: string[],
-  scope: ResolveScope
+  resolve: Resolve
 ): Set<string> {
   const reached = new Set(roots);
   // A Set visits what is added while it is iterated.
   for (const file of reached) {
-    for (const edge of navigator.imports(file, scope)) {
-      if (edge.kind === 'value' && edge.file) reached.add(edge.file);
+    for (const { specifier, kind } of navigator.imports(file)) {
+      const target = kind === 'value' && resolve(specifier, file);
+      if (target) reached.add(target);
     }
   }
   return reached;
@@ -191,7 +192,7 @@ describe('alias golden', () => {
   });
 });
 
-type Edge = Omit<ImportEdge, 'kind'>;
+type Edge = Pick<ImportEdge, 'specifier'> & { file: string | null };
 
 describe('package-edge golden', () => {
   const ROOT = path.resolve('/proj');
@@ -266,13 +267,15 @@ describe('package-edge golden', () => {
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: ROOT,
     });
+    const resolve = navigator.resolver({});
     const graph: Record<string, Edge[]> = {};
     const queue = [f(entry)];
-    for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+    // The loop visits what is pushed while it runs.
+    for (const file of queue) {
       if (!io.isFile(file) || rel(file) in graph) continue;
       const edges = navigator
-        .imports(file, { aliases: {} })
-        .map(({ specifier, file }) => ({ specifier, file }));
+        .imports(file)
+        .map(({ specifier }) => ({ specifier, file: resolve(specifier, file) }));
       graph[rel(file)] = edges.map(e => ({ ...e, file: e.file && rel(e.file) }));
       for (const edge of edges) if (edge.file) queue.push(edge.file);
     }
@@ -584,22 +587,17 @@ describe('analysis golden', () => {
   function fixtureOf({ files, roots, aliases = {} }: Fixture) {
     const io = createMemoryReader();
     for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
-    const scope = {
-      aliases: Object.fromEntries(
-        Object.entries(aliases).map(([k, targets]) => [k, targets.map(f)])
-      ),
-    };
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: ROOT,
     });
+    const resolve = navigator.resolver(
+      Object.fromEntries(Object.entries(aliases).map(([k, targets]) => [k, targets.map(f)]))
+    );
     const analysis = createTypescriptAnalysis(io);
-    const open = () =>
-      analysis.session(roots.map(f), (specifier, fromFile) =>
-        navigator.resolve(specifier, fromFile, scope)
-      );
+    const open = () => analysis.session(roots.map(f), resolve);
 
     const answers = (session: AnalysisSession): unknown => {
-      const reached = reachable(navigator, roots.map(f).filter(io.isFile), scope);
+      const reached = reachable(navigator, roots.map(f).filter(io.isFile), resolve);
       const rel = relativeTo(ROOT);
       const ordinals = new Map<BindingId, string>();
       const ordinal = (id: BindingId) => {
@@ -642,9 +640,10 @@ describe('analysis golden', () => {
             {
               complete: show(complete),
               partial: show(partial),
-              imports: navigator
-                .imports(f(file), scope)
-                .map(e => ({ ...e, file: e.file && rel(e.file) })),
+              imports: navigator.imports(f(file)).map(e => {
+                const target = resolve(e.specifier, f(file));
+                return { ...e, file: target && rel(target) };
+              }),
               reaches: reached.has(f(file)),
             },
           ])
