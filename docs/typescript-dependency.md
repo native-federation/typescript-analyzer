@@ -28,8 +28,9 @@
 - An alias to a package's own files or its `@types` still means that package, so a resolver
   answers `null`. One that gives an installed file another name (`react` to `preact/compat`) answers
   the file.
-- The analysis keeps the files of its last program, for every session it opens: a file whose text is
-  unchanged is not parsed or bound again, except one declaring an ambient module.
+- Exports are read from the syntax of one file, without a program or a type checker. In doubt a name
+  is a value: core then rewrites less, while a value called a type would go missing.
+- The export list of a file is kept, and used again for as long as its text is the same.
 
 ## Why
 
@@ -46,22 +47,18 @@
 
 - `typescript` as a peer dependency: npm fails an install when a peer range does not match instead of
   installing a second copy, which would block workspaces on another TypeScript version.
-- Passing the last program as `oldProgram`: with every file unchanged, TypeScript keeps the old
-  module resolutions unless the host reports them invalid, which needs a file watcher, and the
-  analyzer has none. A file added beside a directory index would go unseen.
+- The type checker for exports: it needs a program of every file a barrel reaches, for what core can
+  follow file by file.
 
 ## Limits
 
 - A TypeScript API newer than the floor fails the floor typecheck when the source calls it; an API
   reached in another way fails the floor run only as far as the suite covers it.
 - In an installed `.js`, `.mjs` or `.cjs` file a type import (Flow) may count as a value import.
-- An analysis session alive across an edit answers from its own program. On TypeScript 5.0-5.2 it may
-  also decline, or follow an import as the disk now resolves it, but never answers with a binding its
-  program lacks.
-- A file with a chain of about a thousand calls overflows TypeScript itself, `tsc` included, and
-  fails the build when the analysis reads it.
+- What only another file tells counts as a value: `export { T } from './types'` without `type`, which
+  core settles, and `export import T = ns.T`.
 - Supporting TypeScript 7 needs a second implementation, not only a wider range.
 
 Enforced by: `.github/workflows/verify.yml`, `eslint.config.mjs`, `src/navigator.spec.ts`,
-`src/analysis.spec.ts`
+`src/exports.spec.ts`
 Issues: core#133, core#158, core#229

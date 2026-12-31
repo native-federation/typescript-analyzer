@@ -23,11 +23,6 @@ it('tells files, folders and missing paths apart', () => {
   expect(kinds('dir/a.ts/b')).toEqual([false, false]);
 });
 
-it('lists names, none for a missing folder', () => {
-  expect(diskReader.readDir(at('dir'))).toEqual(['a.ts']);
-  expect(diskReader.readDir(at('missing'))).toEqual([]);
-});
-
 it('reads a text with its byte order mark, and throws for a missing file', () => {
   expect(diskReader.readText(at('dir/a.ts'))).toBe('\uFEFFa');
   expect(() => diskReader.readText(at('missing'))).toThrow('ENOENT');
@@ -37,6 +32,4 @@ it('follows a link, and gives a missing path back', () => {
   fs.symlinkSync(at('dir'), at('link'), 'junction');
   expect(diskReader.realpath(at('link/a.ts'))).toBe(at('dir/a.ts'));
   expect(diskReader.realpath(at('missing'))).toBe(at('missing'));
-  expect(diskReader.realpathNative(at('link/a.ts'))).toBe(fs.realpathSync.native(at('dir/a.ts')));
-  expect(diskReader.realpathNative(at('missing'))).toBe(at('missing'));
 });

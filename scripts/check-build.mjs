@@ -14,6 +14,6 @@ assert.equal(resolve('./host.js', index), at('src/host.ts'));
 assert.ok(analyzer.imports(index).some(({ specifier }) => specifier === './navigator.js'));
 assert.deepEqual(analyzer.aliases(at('tsconfig.json')), {});
 
-const session = analyzer.session([index], resolve);
-const names = session.exports(index, { complete: true });
-assert.deepEqual([...names.keys()], ['typescriptAnalyzer']);
+const name = 'typescriptAnalyzer';
+assert.deepEqual(analyzer.exports(index), [{ name, local: name }]);
+assert.equal(analyzer.onlyForwards(index), false);
